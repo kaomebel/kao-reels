@@ -1605,3 +1605,14 @@ html.modal-open, html.modal-open body { overflow: hidden; overscroll-behavior: n
 .bm-item:last-child { border-bottom: none; }
 .bm-lines { margin: 4px 0; }
 .bm-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+
+/* Kassa topshirishda: arzon sotuvlarni ko'rib chiqish */
+.bm-flag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--danger-soft); color: var(--danger, #b3442e); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.bm-review { margin-bottom: 12px; padding: 12px; border: 2px solid var(--danger, #b3442e); border-radius: 12px; background: var(--danger-soft); }
+.bm-review.done { border-color: var(--ok, #4a8a3c); background: var(--ok-soft); }
+.bm-review-h { margin-bottom: 6px; }
+.bm-review .bm-item { border-bottom-color: rgba(0, 0, 0, .08); }
+.bm-note-in { display: block; margin: 8px 0; font-size: 13px; }
+.bm-note-in input { margin-top: 4px; }
+.bm-ack { width: 100%; }
+#modalSubmit:disabled { opacity: .45; cursor: not-allowed; }

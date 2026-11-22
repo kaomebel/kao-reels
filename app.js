@@ -975,6 +975,7 @@ function openModal({ title, body, onSubmit, onOpen, extra = [], wide = false, su
   $('#modal').classList.toggle('wide', wide);
   $('#modalSubmit').textContent = submitText;
   $('#modalSubmit').hidden = !onSubmit;
+  $('#modalSubmit').disabled = false;
   $('#modalExtra').innerHTML = extra.map((b, i) => `<button type="button" class="${b.cls || ''}" data-extra="${i}">${esc(b.label)}</button>`).join('');
   modalState = { onSubmit, extra, dirty: false };
   if (!$('#modal').open) { window.modalScrollY = window.scrollY; $('#modal').showModal(); }
@@ -5388,12 +5389,6 @@ function renderAlertBanner() {
     const sum = shorts.reduce((s, x) => s + x.amount, 0);
     parts.push(isAdmin() ? `⚠️ Kam topshirilgan kassa: <b class="late">${money(sum)}</b> — qolganini qabul qiling` : `⚠️ Kassa <b class="late">${money(sum)}</b> kam topshirilgan — to'liqlab bering`);
   }
-  const bm = me ? belowMinSales() : [];
-  if (bm.length) {
-    parts.push(isAdmin()
-      ? `⚠️ Eng kam narxdan arzon sotilgan: <b class="late">${bm.length} ta</b> (−${money(bm.reduce((a, d) => a + bmLoss(d), 0))})`
-      : `⚠️ Siz <b class="late">${bm.length} ta</b> sotuvni eng kam narxdan arzon sotdingiz — administratorga xabar berildi`);
-  }
   if (me && can('sale')) {
     const open = openSales();
     const late = open.filter(isOverdueSale).length;
@@ -5914,7 +5909,7 @@ function staffCashCard() {
   const rows = cashStaff();
   if (!rows.length) return '';
   return `<div class="card staff-cash"><h3>${icon('cash')}Xodimlardagi naqd pul — topshirilishi kerak</h3>
-    ${rows.map(({ u, list, total, shorts }) => `${list.length ? `<div class="sc-row"><span><b>${esc(u.name)}</b> <span class="muted small">· ${list.length} ta to'lov</span></span>
+    ${rows.map(({ u, list, total, shorts }) => `${list.length ? `<div class="sc-row"><span><b>${esc(u.name)}</b> <span class="muted small">· ${list.length} ta to'lov</span>${staffBelowMin(u.id).length ? `<span class="bm-flag" title="Eng kam narxdan arzon sotgan — kassani qabul qilishdan oldin ko'rib chiqing">⚠️ ${staffBelowMin(u.id).length} ta arzon sotuv</span>` : ''}</span>
       <button type="button" class="sc-sum cs-link" data-act="cashStmt" data-id="${u.id}" title="Batafsil: qayerdan keldi, nimaga ishlatildi">${money(total)} ›</button><button class="small primary" data-act="collectCash" data-id="${u.id}">${icon('check')}Qabul qilish</button></div>` : ''}
       ${shorts.map((x) => `<div class="sc-row sc-short"><span><b>${esc(u.name)}</b> <span class="debt small">· ${fmtDate(x.date)} kuni kam berilgan — qolganini qabul qilib oling</span></span>
         <b class="sc-sum debt">${money(x.amount)}</b><button class="small" data-act="closeShort" data-id="${x.id}">${icon('check')}Oldim — yopish</button></div>`).join('')}`).join('')}
@@ -5970,6 +5965,9 @@ function belowMinCard() {
       <div class="small bm-lines">${bmLines(d)}</div>
       <div class="small">${d.belowMinSeen ? `Administrator: <b>${esc(d.belowMinSeen.note || "ko'rdi")}</b>` : '<span class="muted">Administrator hali ko\'rmagan</span>'}</div></div>`).join('')}</div>`;
 }
+
+const staffBelowMin = (userId) => db.docs.filter((d) => d.belowMin?.length && !d.belowMinSeen && bmSeller(d) === userId)
+  .sort((a, b) => (a.date + (a.no || '')).localeCompare(b.date + (b.no || '')));
 
 async function belowMinSeen(id, withNote) {
   const d = doc(id);
@@ -6098,7 +6096,15 @@ function collectCash(userId) {
   openModal({
     title: `${u.name} — kassa topshirish`,
     submitText: 'Qabul qildim',
-    body: `<p class="muted small">Xodim olgan naqd pullar. Qabul qilinmaganini belgidan oling — u xodimda qoladi.</p>
+    body: `${(() => {
+      const bm = staffBelowMin(userId);
+      if (!bm.length) return '';
+      return `<div class="bm-review" id="bmReview"><div class="bm-review-h">⚠️ <b>${esc(u.name)} ${bm.length} ta sotuvni eng kam narxdan arzon sotgan</b> — jami ${money(bm.reduce((a, d) => a + bmLoss(d), 0))} kam</div>
+        ${bm.map((d) => `<div class="bm-item"><div class="cs-head"><span><b>${fmtDate(d.date)}</b> · <a href="javascript:void 0" data-act="openDoc" data-id="${d.id}">${esc(d.no)}</a> · 👤 ${esc(docPartyName(d) || 'Chakana xaridor')}</span><b class="debt">−${money(bmLoss(d))}</b></div><div class="small bm-lines">${bmLines(d, { cost: true })}</div></div>`).join('')}
+        <label class="bm-note-in">Izoh yoki chora (ixtiyoriy, xodimga ko'rinadi)<input name="bmNote" placeholder="masalan: jarima 50 000 · farq ish haqidan ushlanadi" autocomplete="off"></label>
+        <button type="button" class="primary bm-ack" id="bmAck">✅ Ha, eng kam narxdan arzon sotilganini ko'rdim</button>
+        <p class="small muted">Shuni bosmaguningizcha «Qabul qildim» ishlamaydi.</p></div>`;
+    })()}<p class="muted small">Xodim olgan naqd pullar. Qabul qilinmaganini belgidan oling — u xodimda qoladi.</p>
       <div class="table-wrap"><table class="cash-table"><thead><tr><th></th><th>Sana</th><th>Nima uchun</th><th class="num">Naqd</th></tr></thead><tbody>${cashRows(list, true)}</tbody></table></div>
       <div class="mc-total" id="ccTotal"></div>
       <div class="cc-other" id="ccOther" hidden>${moneyField('Aslida qancha oldingiz?', 'got', '', 'UZS', 'inputmode="numeric"')}
@@ -6124,8 +6130,27 @@ function collectCash(userId) {
       $('#modalBody').addEventListener('change', upd);
       $('#modalBody').addEventListener('input', upd);
       upd();
+      // Arzon sotuvlar ko'rib chiqilmaguncha qabul qilib bo'lmaydi
+      const ack = $('#bmAck');
+      if (ack) {
+        $('#modalSubmit').disabled = true;
+        ack.addEventListener('click', async () => {
+          const note = ($('#modalBody [name=bmNote]').value || '').trim();
+          const at = new Date().toISOString();
+          staffBelowMin(userId).forEach((x) => { x.belowMinSeen = { at, by: me.id, note: note || undefined }; });
+          ack.disabled = true;
+          await save();
+          const box = $('#bmReview');
+          if (box) {
+            box.classList.add('done');
+            box.innerHTML = `✅ Arzon sotuvlar ko'rib chiqildi${note ? ` — <b>${esc(note)}</b>` : ''}. Endi kassani qabul qilishingiz mumkin.`;
+          }
+          $('#modalSubmit').disabled = false;
+        });
+      }
     },
     onSubmit: async (d) => {
+      if ($('#bmReview:not(.done)')) { alert("Avval «Ha, eng kam narxdan arzon sotilganini ko'rdim» tugmasini bosing."); return false; }
       const picked = list.filter((p) => $(`#modalBody .cc-pick[data-id="${p.id}"]`).checked);
       if (!picked.length) { alert('Hech narsa belgilanmagan.'); return false; }
       const sum = picked.reduce((s, p) => s + (p.dir === 'in' ? p.amount : -p.amount), 0);
@@ -6149,7 +6174,7 @@ function openMoneyMenu(dir) {
   let body;
   if (dir === 'in') {
     const staff = cashStaff();
-    body = (staff.length ? `<p class="muted small">Xodimlardan kassa qabul qilish:</p><div class="exp-quick">${staff.map(({ u, total }) => tile('collect', `${esc(u.name)}<br><b>${money(total)}</b>`, '👤', `data-id="${u.id}"`)).join('')}</div>` : '')
+    body = (staff.length ? `<p class="muted small">Xodimlardan kassa qabul qilish:</p><div class="exp-quick">${staff.map(({ u, total }) => tile('collect', `${esc(u.name)}<br><b>${money(total)}</b>${staffBelowMin(u.id).length ? '<br><span class="bm-flag">⚠️ arzon sotuv</span>' : ''}`, staffBelowMin(u.id).length ? '⚠️' : '👤', `data-id="${u.id}"`)).join('')}</div>` : '')
       + `<p class="muted small">Boshqa kirimlar:</p><div class="exp-quick">
         ${tile('sale', 'Sotuv', '🛒')}${tile('payIn', "Mijozdan to'lov", '💵')}${tile('invest', 'Investitsiya', '📈')}
         ${tile('enter', 'Tovar kirimi (omborga)', '📦')}${tile('receipt', "Ta'minotchidan qabul", '🚚')}${tile('otherIn', 'Boshqa kirim', '➕')}</div>`;
@@ -6263,7 +6288,7 @@ function viewDashboard() {
     ? `<div class="card warn-card backup-warn">${icon('alert')}<span>${age === Infinity ? "Hali birorta ham zaxira nusxa olinmagan." : `Oxirgi zaxira nusxa ${Math.floor(age)} kun oldin olingan.`} Ma'lumot yo'qolmasligi uchun zaxira oling${db.telegram.backupChatId ? '' : ' yoki har kungi avtomatik zaxirani yoqing'}.</span>
         <button class="small primary" data-act="backup">${icon('download')}Zaxira olish</button><a href="#settings/backup">Sozlash</a></div>` : '';
   const moneyBtns = isAdmin() ? `<div class="money-btns"><button class="mb-in" data-act="moneyMenu" data-dir="in"><span>＋</span>Kirim</button><button class="mb-out" data-act="moneyMenu" data-dir="out"><span>−</span>Chiqim</button></div>` : '';
-  return moneyBtns + installCard + backupWarn + usageWarn + belowMinCard() + staffCashCard() + salaryDashCard() + supplierDebtsCard() + customerCreditsCard() + myCashCard() + labelsDueCard() + handoverCard() + openSalesCard() + `<div class="stats">${cards.map(([l, v, h, cls]) => `<div class="stat">
+  return moneyBtns + installCard + backupWarn + usageWarn + staffCashCard() + salaryDashCard() + supplierDebtsCard() + customerCreditsCard() + myCashCard() + labelsDueCard() + handoverCard() + openSalesCard() + `<div class="stats">${cards.map(([l, v, h, cls]) => `<div class="stat">
       <div class="stat-ic ${cls || ''}">${icon(cardIcon[l] || 'chart')}</div>
       <div class="label">${l}</div><div class="value ${cls || ''}">${v}</div><div class="muted small">${h}</div></div>`).join('')}</div>
     <div class="quick">${quick}</div>
