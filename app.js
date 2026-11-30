@@ -1424,6 +1424,7 @@ function productForm(p = {}, readonly = false) {
     <div class="photo-box">
       <div class="photo-list" id="photoList"></div>
       ${readonly ? '' : `<input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="photoReplace" accept="image/*" hidden>
       <div class="muted small">${MAX_PHOTOS} tagacha. Birinchisi — asosiy (Telegram va ro'yxatda). Rasm ustiga bosilsa — to'liq ekranda ochiladi.</div>
       <button type="button" class="small ai-fill" id="aiFillBtn">✨ Rasmdan to'ldirish (AI)</button>`}
@@ -1930,10 +1931,12 @@ function renderPhotoList(readonly) {
   const canAdd = !!$('#photoInput');
   if (!photoEdit.items.length) {
     box.innerHTML = canAdd
-      ? `<label class="photo-empty photo-add" for="photoInput">${icon('plus')}<b>Rasm qo'shish</b><span class="small">kamera yoki galereya</span></label>`
+      ? `<div class="photo-empty photo-two">
+          <label class="photo-add pa-cam" for="photoCam">${icon('camera')}<b>Rasmga olish</b><span class="small">kamera</span></label>
+          <label class="photo-add pa-gal" for="photoInput">${icon('image')}<b>Galereya</b><span class="small">tayyor rasmlar</span></label></div>`
       : `<div class="photo-empty">${icon('camera')}<span>Rasm yo'q</span></div>`;
   } else if (canAdd && photoEdit.items.length < MAX_PHOTOS) {
-    box.insertAdjacentHTML('beforeend', `<label class="ph-add" for="photoInput">${icon('plus')}<span>Rasm qo'shish</span></label>`);
+    box.insertAdjacentHTML('beforeend', `<div class="ph-add ph-add-two"><label for="photoCam">${icon('camera')}<span>Rasmga olish</span></label><label for="photoInput">${icon('image')}<span>Galereya</span></label></div>`);
   }
   hydratePhotos(box);
 }
