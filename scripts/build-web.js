@@ -32,4 +32,34 @@ const list = [];
 })(out);
 list.push('files.json');
 fs.writeFileSync(path.join(out, 'files.json'), JSON.stringify(list.sort()));
+
+// ---------- Ikkinchi biznes: «Tizim Biznes» (www/tizim/) ----------
+// Xuddi shu dastur — faqat o'z serveri (sites/tizim/config.js), nomi va ilova belgisi bilan.
+// Har bir yangilanish ikkala biznesga birdaniga tushadi.
+const tizim = path.join(out, 'tizim');
+fs.mkdirSync(tizim);
+for (const f of fs.readdirSync(out)) {
+  if (f === 'tizim' || f === 'files.json') continue;
+  fs.cpSync(path.join(out, f), path.join(tizim, f), { recursive: true });
+}
+fs.copyFileSync(path.join(root, 'sites/tizim/config.js'), path.join(tizim, 'config.js'));
+const edit = (file, fn) => { const p = path.join(tizim, file); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); };
+edit('index.html', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes').replace("localStorage.getItem('biznes-tizim-theme')", "localStorage.getItem('tb:biznes-tizim-theme')"));
+edit('app.js', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes')
+  .replace("company: { name: 'KAO Mebel',", "company: { name: 'Tizim Biznes',")
+  .replace('KAO Mebel yetkazish buyurtmalari', 'Yetkazish buyurtmalari')
+  .replaceAll('/start@kaomebel_uz_bot', '/start'));
+edit('manifest.webmanifest', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes').replace('"lang": "uz",', '"lang": "uz",\n  "id": "./tizim",'));
+edit('sw.js', (t) => t.replace(`const CACHE = 'biznes-tizim-${version}';`, `const CACHE = 'tizim-biznes-${version}';`));
+const tlist = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full);
+    else tlist.push(path.relative(tizim, full).split(path.sep).join('/'));
+  }
+})(tizim);
+tlist.push('files.json');
+fs.writeFileSync(path.join(tizim, 'files.json'), JSON.stringify(tlist.sort()));
+console.log('www/tizim/ tayyor (Tizim Biznes)');
 console.log('www/ tayyor, versiya', version);
