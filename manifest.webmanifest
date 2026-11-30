@@ -4,7 +4,7 @@
   "description": "Ombor, savdo va pul hisobi",
   "lang": "uz",
   "start_url": "./index.html",
-  "scope": "./",
+  "scope": "./index.html",
   "display": "standalone",
   "background_color": "#f2e9de",
   "theme_color": "#4b3427",
