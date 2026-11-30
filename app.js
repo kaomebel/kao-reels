@@ -445,7 +445,7 @@ function renderAuth() {
   $('#authForm').innerHTML = `
     ${setup ? '<label>Ismingiz<input name="name" required autocomplete="name"></label>' : ''}
     <label>${loginLabel}<input name="login" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-    <label>Parol<input name="password" type="password" required autocomplete="${setup ? 'new-password' : 'current-password'}"></label>
+    <label>Parol<span class="pw-wrap"><input name="password" type="password" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="${setup ? 'new-password' : 'current-password'}"><button type="button" class="pw-eye" data-pw-eye title="Parolni ko'rsatish" aria-label="Parolni ko'rsatish">👁</button></span></label>
     ${setup ? '<label>Parolni takrorlang<input name="password2" type="password" required autocomplete="new-password"></label>' : ''}
     <div class="auth-error" id="authError">${esc(authMessage)}</div>
     <button class="primary" type="submit">${setup ? 'Yaratish va kirish' : 'Kirish'}</button>
@@ -6883,7 +6883,9 @@ function editUser(id) {
       ${selectField('Roli', 'role', Object.entries(ROLES), u.role, '', `id="userRole" ${self ? 'disabled' : ''}`)}
       ${selectField('Holati', 'active', [['1', 'Faol'], ['0', 'Bloklangan']], u.active === false ? '0' : '1', '', self ? 'disabled' : '')}
       ${canSetPassword
-        ? field(id ? "Yangi parol (o'zgartirmaslik uchun bo'sh qoldiring)" : 'Parol * (kamida 6 belgi)', 'password', '', `type="password" autocomplete="new-password" ${id ? '' : 'required'}`, 'full')
+        ? field(id ? (self ? "Yangi parol (o'zgartirmaslik uchun bo'sh qoldiring)" : "Yangi parol berish (unutgan bo'lsa; o'zgartirmaslik uchun bo'sh qoldiring)") : 'Parol * (kamida 6 belgi)', 'password', '',
+          `type="text" class="pw-plain" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" ${id ? '' : 'required'}`, 'full')
+          + '<p class="muted small full">Parol ochiq ko\'rinadi — xodimga aynan shu yozilganini bering (katta-kichik harf farq qiladi).</p>'
         : '<p class="muted small full">Parolni foydalanuvchining o\'zi o\'zgartiradi (yuqoridagi ismi ustiga bosib). Unutgan bo\'lsa — uni bloklab, yangi email bilan qayta qo\'shing.</p>'}
       <div class="field full perm-box" id="permBox">
         <span class="field-label">Ruxsatlar — qaysi funksiyalar ochiq</span>
@@ -6933,6 +6935,7 @@ function editUser(id) {
         alert(e.message);
         return false;
       }
+      if (password && !self) alert(`${next.name} uchun kirish ma'lumotlari:\n\nLogin: ${next.login}\nParol: ${password}\n\nShularni xodimga aynan shunday bering.`);
       db.users = await backend.listUsers();
       if (self) Object.assign(me, { name: next.name });
       render();
@@ -8901,3 +8904,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     reset();
   });
 })();
+
+// Kirish oynasi: parolni ko'rsatish / yashirish
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-pw-eye]');
+  if (!b) return;
+  const inp = b.parentElement.querySelector('input');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+  b.textContent = inp.type === 'password' ? '👁' : '🙈';
+});

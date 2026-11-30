@@ -1616,3 +1616,9 @@ html.modal-open, html.modal-open body { overflow: hidden; overscroll-behavior: n
 .bm-note-in input { margin-top: 4px; }
 .bm-ack { width: 100%; }
 #modalSubmit:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Parol: ko'rsatish tugmasi; administrator yozayotgan parol ochiq */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { padding-right: 48px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 36px; padding: 0; border: none; background: transparent; font-size: 18px; box-shadow: none; }
+input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .5px; }

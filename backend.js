@@ -415,7 +415,7 @@ class SupabaseBackend {
     this.kind = 'supabase';
     this.cfg = cfg;
     this.label = 'Supabase server: ' + cfg.url.replace(/^https?:\/\//, '');
-    this.canSetOthersPassword = false;
+    this.canSetOthersPassword = true; // administrator — server funksiyasi admin_set_password orqali
     this.loginLabel = 'Login';
     // Kirish sessiyasi xotirada ham saqlanadi: telefon xotirasi (localStorage) to'lib qolsa yoki yozib
     // bo'lmasa ham sessiya yo'qolmaydi — aks holda server so'rovlarni «kirilmagan» deb rad etardi
@@ -566,6 +566,11 @@ class SupabaseBackend {
       .update({ name: user.name, role: user.role, active: user.active, perms: user.perms ?? null })
       .eq('id', user.id);
     if (error) throw new Error(friendlyError(error));
+    // Administrator boshqa xodimning parolini yangilaydi (unutgan yoki xato yozilgan bo'lsa)
+    if (!isNew && password) {
+      const { error: pe } = await this.sb.rpc('admin_set_password', { p_uid: user.id, p_password: password });
+      if (pe) throw new Error(/admin_set_password/.test(pe.message || '') ? "Serverda parol o'zgartirish funksiyasi yo'q (supabase/schema.sql ni yangilang)." : friendlyError(pe));
+    }
   }
 
   async changeOwnPassword(me, password) {

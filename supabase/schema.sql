@@ -604,3 +604,22 @@ do $$ begin
     create policy photos_insert_enter on storage.objects for insert to authenticated with check (bucket_id = 'photos' and public.has_perm('enter'));
   end if;
 end $$;
+
+-- Administrator xodimning parolini yangilaydi (unutgan yoki xato yozilgan bo'lsa)
+create or replace function public.admin_set_password(p_uid uuid, p_password text) returns void
+language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Ruxsat yo''q';
+  end if;
+  if coalesce(length(p_password), 0) < 6 then
+    raise exception 'Parol kamida 6 belgidan iborat bo''lishi kerak';
+  end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')), updated_at = now() where id = p_uid;
+  if not found then
+    raise exception 'Foydalanuvchi topilmadi';
+  end if;
+end;
+$$;
+revoke execute on function public.admin_set_password(uuid, text) from public, anon;
+grant execute on function public.admin_set_password(uuid, text) to authenticated;
