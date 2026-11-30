@@ -3124,7 +3124,11 @@ function docForm(type, d) {
   // Ko'chirishdan boshqa hujjatlarda ombor mahsulotlardan keyin (odatda o'zgartirilmaydi)
   if (t.move) head += whF; else tail += whF;
   if (t.move) head += selectField('Qaysi omborga', 'toWarehouseId', whOptions(), d.toWarehouseId || (db.warehouses[1] || db.warehouses[0]).id);
-  if (t.statuses) {
+  // Yetkazib berish yo'q biznes (Sozlamalar → Kompaniya): sotuv darhol «Yetkazildi», holat va manzil so'ralmaydi
+  const saleNoDelivery = type === 'sale' && noDelivery();
+  if (t.statuses && saleNoDelivery) {
+    head += `<input type="hidden" name="status" value="${esc(d.status || 'delivered')}">`;
+  } else if (t.statuses) {
     const st = selectField('Holati', 'status', Object.entries(t.statuses), d.status || Object.keys(t.statuses)[0]);
     if (late) after += st; else head += st;
   }
@@ -3145,7 +3149,7 @@ function docForm(type, d) {
       <label><input type="radio" name="orderKind" value="custom" ${custom ? 'checked' : ''}><span>Nostandart — individual buyurtma</span></label>
     </div></div>`;
     after += addressBlock(d, true, false);
-  } else if (t.delivery) {
+  } else if (t.delivery && !saleNoDelivery) {
     const ab = addressBlock(d, !!(d.address || d.addr), true);
     if (late) after += ab; else head += ab;
   }
@@ -3315,6 +3319,7 @@ const placeOf = (region, name) => regionOf(region)?.places.find((p) => p.name ==
 const optList = (names, value, newLabel) => [...names.map((n) => [n, n]), ['__new', newLabel]]
   .map(([v, x]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(x)}</option>`).join('');
 
+const noDelivery = () => !!db.company?.noDelivery;
 // withDate — sotuvda yetkazish sanasi ham shu blok ichida (buyurtmada u "Bajarish muddati")
 function addressBlock(d, enabled, withDate) {
   const a = d.addr || {};
@@ -7122,6 +7127,7 @@ function viewCompany() {
       <label class="full">Nomi<input id="coName" value="${esc(c.name)}"></label>
       <label>Telefon<input id="coPhone" class="phone" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(c.phone)}"></label>
       <label>Manzil<input id="coAddress" value="${esc(c.address)}"></label>
+      <label class="check full"><input type="checkbox" id="coDelivery" ${c.noDelivery ? '' : 'checked'}> ${icon('truck')} Yetkazib berish xizmati bor <span class="muted small">(o'chirilsa — sotuvda «Yetkazib beriladi» chiqmaydi, sotuv darhol yopiladi)</span></label>
       <label class="full">Buyurtma shartnomasining shartlari (har bir qatorga bitta band)
         <textarea id="coTerms" rows="7">${esc(c.contractTerms || DEFAULT_CONTRACT_TERMS)}</textarea></label>
     </div><div class="toolbar" style="margin-top:12px"><button class="primary" data-act="coSave">Saqlash</button></div></div>`;
@@ -8032,7 +8038,7 @@ const ACTIONS = {
     if (confirm(`${ids.length} ta mahsulot guruhga yuborilsinmi? Telegram cheklovi sababli har biri ~4 soniyada (jami ~${Math.ceil(ids.length * 4 / 60)} daqiqa); shu vaqt sahifani yopmang.`)) { tgReadForm(); commit(); telegramPostProducts(ids, true); }
   },
   coSave: () => {
-    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim() });
+    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim(), noDelivery: !$('#coDelivery').checked || undefined });
     save();
     alert('Saqlandi.');
   },
