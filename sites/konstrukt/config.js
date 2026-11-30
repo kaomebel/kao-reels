@@ -1,5 +1,5 @@
-// «Tizim Biznes» — xuddi shu dastur, boshqa biznes uchun: o'z serveri, o'z admini va xodimlari.
-// Sayt: https://kaomebel.github.io/kao-reels/tizim/  (scripts/build-web.js shu papkani yig'adi)
+// «Konstrukt» — xuddi shu dastur, boshqa biznes uchun: o'z serveri, o'z admini va xodimlari.
+// Sayt: https://kaomebel.github.io/kao-reels/konstrukt/  (scripts/build-web.js shu papkani yig'adi)
 //
 // Bir telefonda ikkala ilova ham o'rnatilsa, ma'lumotlari aralashib ketmasligi uchun
 // bu nusxaning telefon xotirasidagi (localStorage, IndexedDB) barcha yozuvlari «tb:» bilan boshlanadi.
@@ -21,5 +21,5 @@
 window.BT_CONFIG = {
   supabaseUrl: 'https://qxaqayqtpgbujesjjqqt.supabase.co',
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4YXFheXF0cGdidWplc2pqcXF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyMjI2NTQsImV4cCI6MjExMDc5ODY1NH0.rwoyQ2WoLKRUHS6bTe4TZo8BjE584436A6F9805G18U',
-  siteUrl: 'https://kaomebel.github.io/kao-reels/tizim/',
+  siteUrl: 'https://kaomebel.github.io/kao-reels/konstrukt/',
 };

@@ -33,24 +33,24 @@ const list = [];
 list.push('files.json');
 fs.writeFileSync(path.join(out, 'files.json'), JSON.stringify(list.sort()));
 
-// ---------- Ikkinchi biznes: «Tizim Biznes» (www/tizim/) ----------
-// Xuddi shu dastur — faqat o'z serveri (sites/tizim/config.js), nomi va ilova belgisi bilan.
+// ---------- Ikkinchi biznes: «Konstrukt» (www/konstrukt/) ----------
+// Xuddi shu dastur — faqat o'z serveri (sites/konstrukt/config.js), nomi va ilova belgisi bilan.
 // Har bir yangilanish ikkala biznesga birdaniga tushadi.
-const tizim = path.join(out, 'tizim');
+const tizim = path.join(out, 'konstrukt');
 fs.mkdirSync(tizim);
 for (const f of fs.readdirSync(out)) {
-  if (f === 'tizim' || f === 'files.json') continue;
+  if (f === 'konstrukt' || f === 'files.json') continue;
   fs.cpSync(path.join(out, f), path.join(tizim, f), { recursive: true });
 }
-fs.copyFileSync(path.join(root, 'sites/tizim/config.js'), path.join(tizim, 'config.js'));
+fs.copyFileSync(path.join(root, 'sites/konstrukt/config.js'), path.join(tizim, 'config.js'));
 const edit = (file, fn) => { const p = path.join(tizim, file); fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))); };
-edit('index.html', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes').replace("localStorage.getItem('biznes-tizim-theme')", "localStorage.getItem('tb:biznes-tizim-theme')"));
-edit('app.js', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes')
-  .replace("company: { name: 'KAO Mebel',", "company: { name: 'Tizim Biznes',")
+edit('index.html', (t) => t.replaceAll('Biznes Tizim', 'Konstrukt').replace("localStorage.getItem('biznes-tizim-theme')", "localStorage.getItem('tb:biznes-tizim-theme')"));
+edit('app.js', (t) => t.replaceAll('Biznes Tizim', 'Konstrukt')
+  .replace("company: { name: 'KAO Mebel',", "company: { name: 'Konstrukt',")
   .replace('KAO Mebel yetkazish buyurtmalari', 'Yetkazish buyurtmalari')
   .replaceAll('/start@kaomebel_uz_bot', '/start'));
-edit('manifest.webmanifest', (t) => t.replaceAll('Biznes Tizim', 'Tizim Biznes').replace('"lang": "uz",', '"lang": "uz",\n  "id": "./tizim",'));
-edit('sw.js', (t) => t.replace(`const CACHE = 'biznes-tizim-${version}';`, `const CACHE = 'tizim-biznes-${version}';`));
+edit('manifest.webmanifest', (t) => t.replaceAll('Biznes Tizim', 'Konstrukt').replace('"lang": "uz",', '"lang": "uz",\n  "id": "./konstrukt",'));
+edit('sw.js', (t) => t.replace(`const CACHE = 'biznes-tizim-${version}';`, `const CACHE = 'konstrukt-app-${version}';`));
 const tlist = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -61,5 +61,8 @@ const tlist = [];
 })(tizim);
 tlist.push('files.json');
 fs.writeFileSync(path.join(tizim, 'files.json'), JSON.stringify(tlist.sort()));
-console.log('www/tizim/ tayyor (Tizim Biznes)');
+// Avvalgi havola (/tizim/) — yangisiga o'tkazadi
+fs.mkdirSync(path.join(out, 'tizim'));
+fs.writeFileSync(path.join(out, 'tizim', 'index.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../konstrukt/"><script>location.replace("../konstrukt/")</script><a href="../konstrukt/">Konstrukt</a>');
+console.log('www/konstrukt/ tayyor (Konstrukt)');
 console.log('www/ tayyor, versiya', version);
