@@ -3994,6 +3994,8 @@ function openDoc(type, existing, preset = {}) {
     body: editable ? docForm(type, d) : `<fieldset disabled>${docForm(type, d)}</fieldset>`,
     wide: true,
     extra,
+    // Yangi sotuvning asosiy tugmasi — «Sotish»: bosilganda sotuv yakunlanadi
+    submitText: type === 'sale' && !existing ? '✓ Sotish' : 'Saqlash',
     onOpen: () => {
       stock = bindDocForm(type, existing?.id);
       if (!editable) $('#addItemRow').hidden = true;
