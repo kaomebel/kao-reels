@@ -1417,6 +1417,9 @@ const whOptions = () => db.warehouses.map((w) => [w.id, w.name]);
 
 const MAX_PHOTOS = 5;
 
+// Sun'iy intellekt (rasmdan to'ldirish) — mahsulot oynasidagi ptichka; oxirgi tanlov eslab qolinadi
+const aiWanted = () => { try { return localStorage.getItem('bt-ai-on') === '1'; } catch (e) { return false; } };
+
 function productForm(p = {}, readonly = false) {
   secState = secDefaults(p.category, p.type, p);
   const cats = [['', '—'], ...db.categories.map((c) => [c, c])];
@@ -1427,7 +1430,7 @@ function productForm(p = {}, readonly = false) {
       <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="photoReplace" accept="image/*" hidden>
       <div class="muted small">${MAX_PHOTOS} tagacha. Birinchisi — asosiy (Telegram va ro'yxatda). Rasm ustiga bosilsa — to'liq ekranda ochiladi.</div>
-      <button type="button" class="small ai-fill" id="aiFillBtn">✨ Rasmdan to'ldirish (AI)</button>`}
+      <label class="ai-toggle"><input type="checkbox" id="aiOn" ${aiWanted() ? 'checked' : ''}><span>✨ <b>Sun'iy intellekt</b> — rasmga qarab o'zi to'ldirsin</span></label>`}
     </div>
     <div class="form-grid">
       ${field('Mahsulot *', 'name', p.name, 'required', 'full')}
@@ -2226,9 +2229,12 @@ function syncChips(box) {
 function bindProductForm(p, readonly = false) {
   matShowAll = false;
   // Qo'lda: birinchi rasmdan sun'iy intellekt tavsiyasi
-  setTimeout(() => $('#aiFillBtn')?.addEventListener('click', async () => {
+  setTimeout(() => $('#aiOn')?.addEventListener('change', async (e) => {
+    // Tanlov eslab qolinadi (keyingi mahsulotlarda ham shunday turadi)
+    try { localStorage.setItem('bt-ai-on', e.target.checked ? '1' : '0'); } catch (x) { /* */ }
+    if (!e.target.checked) { $('#aiBox')?.remove(); return; }
     const ph = photoEdit.items[0];
-    if (!ph) return alert("Avval rasm qo'shing.");
+    if (!ph) { aiBox("✨ Sun'iy intellekt yoqildi — rasm qo'shing, u o'zi to'ldiradi.", 'busy'); return; }
     let blob = ph.file;
     if (!blob) {
       try { blob = await (await fetch(await backend.photoUrl(ph.path))).blob(); } catch (e) { return alert("Rasmni ochib bo'lmadi."); }
@@ -2261,7 +2267,7 @@ function bindProductForm(p, readonly = false) {
     edited.forEach((file) => photoEdit.items.push({ file, url: URL.createObjectURL(file) }));
     renderPhotoList();
     // Yangi mahsulotning birinchi rasmi — sun'iy intellekt tavsiyasi
-    if (wasEmpty && edited.length && !p.id && !$('#catSel')?.value) aiSuggestFromPhoto(edited[0]);
+    if (wasEmpty && edited.length && !p.id && !$('#catSel')?.value && $('#aiOn')?.checked) aiSuggestFromPhoto(edited[0]);
   };
   $('#photoInput').addEventListener('change', addFiles);
   $('#photoCam')?.addEventListener('change', addFiles);
