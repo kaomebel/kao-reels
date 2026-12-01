@@ -6387,6 +6387,13 @@ function exportDocs(type) {
 
 // --- Mahsulotlar ---
 
+// Yangi qo'shilgan mahsulot ro'yxat tepasida: ID boshida qo'shilgan vaqt (ms, 36-lik sanoq) yozilgan
+const addedAt = (p) => {
+  const t = parseInt(String(p.id || '').slice(0, 8), 36);
+  return t > 1.5e12 && t < 4.1e12 ? t : (Date.parse(p.created || '') || 0);
+};
+const newestFirst = (a, b) => addedAt(b) - addedAt(a);
+
 function viewProducts() {
   const q = filterVal('products.q').toLowerCase();
   // Kategoriya o'chirilgan yoki nomi o'zgargan bo'lsa, eski filtr ro'yxatni bo'sh qilib qo'ymasin
@@ -6397,7 +6404,8 @@ function viewProducts() {
     .filter((p) => !!p.archived === arch)
     .filter((p) => !cat || p.category === cat)
     .filter((p) => !ptype || nameKey(p.type) === nameKey(ptype))
-    .filter((p) => !q || [p.name, p.code, p.type, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q));
+    .filter((p) => !q || [p.name, p.code, p.type, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q))
+    .sort(newestFirst);
 
   const admin = isAdmin();
   const showCost = can('costs');
@@ -6458,6 +6466,7 @@ function viewStock() {
   const rows = db.products
     .filter((p) => !p.archived && (!cat || p.category === cat))
     .filter((p) => !q || [p.name, p.code].join(' ').toLowerCase().includes(q))
+    .sort(newestFirst)
     .map((p) => ({ p, st: qtyIn(ctx.stock, p.id, wh), rs: qtyIn(ctx.reserve, p.id, wh) }))
     .filter((r) => !onlyPos || r.st > 0)
     .map(({ p, st, rs }) => {
