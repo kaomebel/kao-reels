@@ -1831,7 +1831,7 @@ async function aiSuggestFromPhoto(blob) {
     materials: allMaterials(),
     materialColors: db.materialColors || {},
     colors: db.colors,
-    featureSets: (db.featureSets || []).map((f) => ({ applies: f.applies, fields: f.fields, colors: f.colors })),
+    featureSets: (db.featureSets || []).map((f) => ({ applies: f.applies, fields: (f.fields || []).map((x) => ({ name: x.name, options: visibleOpts(x.options || [], x.hidden) })), colors: visibleOpts(f.colors || [], f.colorsHidden) })),
   };
   let s;
   try {
@@ -2064,7 +2064,8 @@ let matShowAll = false; // «Boshqa materiallar» bosilgan
 function colorsFor(set, attrs = {}, cat = '', material = '') {
   if (!set) return materialColors(splitList(material), cat);
   const v = set.colorField ? attrs[set.colorField] : '';
-  return (v && set.colorsBy?.[v]) || set.colors || [];
+  if (v && set.colorsBy?.[v]?.length) return visibleOpts(set.colorsBy[v], set.colorsByHidden?.[v]);
+  return visibleOpts(set.colors || [], set.colorsHidden);
 }
 
 // Mahsulot kartochkasida qaysi bo'limlar kerak: o'lcham, material, rang — belgi (ptichka) bilan ochiladi.
@@ -2131,9 +2132,10 @@ function featureBlock(cat, type, p = {}) {
     ? colorBox([], 'Rangi' + tag, `Avval «${esc(ctl.name)}» ni tanlang — ranglar shunga qarab chiqadi.`)
     : colorBox(colorsFor(set, p.attrs), (ctlVal ? `Rangi — ${esc(ctlVal)}` : 'Rangi') + tag);
   return `<div class="form-grid">
-    <div class="sec-mat">${ctl ? chipOne(ctl.name, ctl.options || [], ctlVal, true) : ''}</div>
+    <div class="sec-mat">${ctl ? chipOne(ctl.name, visibleOpts(ctl.options || [], ctl.hidden), ctlVal, true) : ''}</div>
     <div class="sec-color">${color}</div>
-    <div class="sec-mat">${fields.filter((f) => f !== ctl).map((f) => chipOne(f.name, f.options || [], p.attrs?.[f.name] || '')).join('')}</div>
+    <div class="sec-mat">${fields.filter((f) => f !== ctl).map((f) => chipOne(f.name, visibleOpts(f.options || [], f.hidden), p.attrs?.[f.name] || '')).join('')}</div>
+    ${isAdmin() ? `<div class="field full"><button type="button" class="small fs-goto" data-act="fsGoto" data-id="${esc(set.id || '')}">⚙️ «${esc(set.name)}» variantlarini sozlash (qaysilari ko'rinsin)</button></div>` : ''}
   </div>`;
 }
 
@@ -7180,6 +7182,24 @@ function editChip(v) {
 function chipEditor(values, placeholder) {
   return `<div class="chips chips-edit">${values.map(editChip).join('')}<input class="chip-add" placeholder="${placeholder}" enterkeyhint="done"></div>`;
 }
+// Variantlar ro'yxati: bosilsa — yoqiladi/o'chiriladi (o'chirilgani mahsulot kartochkasida ko'rinmaydi), × — butunlay o'chiriladi
+function toggleChip(v, off) {
+  return `<span class="chip ${off ? 'off' : 'on'}" tabindex="0" data-v="${esc(v)}" data-tg="1" title="Bosing: ko'rinsin / ko'rinmasin"><i class="tg-mark">${off ? '' : '✓'}</i>${esc(v)}<button type="button" class="chip-x" data-act="chipRemove" title="Butunlay o'chirish" aria-label="${esc(v)} — o'chirish">×</button></span>`;
+}
+function toggleChipEditor(values, hidden, placeholder) {
+  const h = new Set(hidden || []);
+  return `<div class="chips chips-edit chips-tg">${values.map((v) => toggleChip(v, h.has(v))).join('')}<input class="chip-add" placeholder="${placeholder}" enterkeyhint="done"></div>`;
+}
+const visibleOpts = (list, hidden) => (hidden?.length ? list.filter((x) => !hidden.includes(x)) : list);
+document.addEventListener('click', (e) => {
+  const c = e.target.closest?.('.chips-tg .chip[data-tg]');
+  if (!c || e.target.closest('.chip-x')) return;
+  const off = !c.classList.contains('off');
+  c.classList.toggle('off', off);
+  c.classList.toggle('on', !off);
+  $('.tg-mark', c).textContent = off ? '' : '✓';
+  c.closest('.chips')?.dispatchEvent(new Event('change', { bubbles: true })); // avtosaqlash
+});
 
 // "Kategoriya" va "Kategoriya › Tur" — xususiyatlar to'plami qayerda ishlashini tanlash uchun
 function fsApplyOptions() {
@@ -7190,7 +7210,7 @@ function fsFieldRow(f = { name: '', options: [] }) {
   return `<div class="fs-field">
     <div class="cat-head"><input class="fs-fname" value="${esc(f.name)}" placeholder="Maydon nomi (masalan: Krestovina turi)">
       <button type="button" class="small danger icon-only" data-act="fsFieldDel" title="Maydonni olib tashlash">${icon('trash')}</button></div>
-    ${chipEditor(f.options || [], "+ Variant qo'shish (Enter)")}
+    ${toggleChipEditor(f.options || [], f.hidden, "+ Variant qo'shish (Enter)")}
   </div>`;
 }
 
@@ -7208,10 +7228,10 @@ function fsRow(set = { name: '', applies: [], colors: [], fields: [] }) {
       <select class="fs-ctl-sel"><option value="">— hamma uchun bir xil ranglar</option>${(set.fields || []).map((f, i) => `<option value="${i}" ${f.name === set.colorField ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
     <div class="fs-colorsby">${(() => {
       const ctl = (set.fields || []).find((f) => f.name === set.colorField);
-      return ctl ? (ctl.options || []).map((o) => `<div class="fs-cb" data-opt="${esc(o)}"><span class="field-label">${esc(o)} — ranglari</span>${chipEditor(set.colorsBy?.[o] || [], "+ Rang qo'shish (Enter)")}</div>`).join('') : '';
+      return ctl ? (ctl.options || []).map((o) => `<div class="fs-cb" data-opt="${esc(o)}"><span class="field-label">${esc(o)} — ranglari</span>${toggleChipEditor(set.colorsBy?.[o] || [], set.colorsByHidden?.[o], "+ Rang qo'shish (Enter)")}</div>`).join('') : '';
     })()}</div>
     <span class="field-label">${set.colorField ? 'Umumiy ranglar (material tanlanmagan bo\'lsa)' : 'Ranglar'}</span>
-    <div class="fs-colors">${chipEditor(set.colors || [], "+ Rang qo'shish (Enter)")}</div>
+    <div class="fs-colors">${toggleChipEditor(set.colors || [], set.colorsHidden, "+ Rang qo'shish (Enter)")}</div>
   </div>`;
 }
 
@@ -7223,7 +7243,7 @@ document.addEventListener('change', (e) => {
   const keep = Object.fromEntries($$('.fs-cb', row).map((cb) => [cb.dataset.opt, $$('.chip', cb).map((c) => c.dataset.v)]));
   const general = $$('.fs-colors .chip', row).map((c) => c.dataset.v);
   $('.fs-colorsby', row).innerHTML = e.target.value === '' || !field ? '' : $$('.chip', field).map((c) => c.dataset.v)
-    .map((o) => `<div class="fs-cb" data-opt="${esc(o)}"><span class="field-label">${esc(o)} — ranglari</span>${chipEditor(keep[o] || general, "+ Rang qo'shish (Enter)")}</div>`).join('');
+    .map((o) => `<div class="fs-cb" data-opt="${esc(o)}"><span class="field-label">${esc(o)} — ranglari</span>${toggleChipEditor(keep[o] || general, [], "+ Rang qo'shish (Enter)")}</div>`).join('');
 });
 
 document.addEventListener('change', (e) => {
@@ -7267,6 +7287,7 @@ function viewCategories() {
     </div>
     <div class="card narrow"><h3>${icon('sofa')}Turga xos xususiyatlar</h3>
       <p class="muted">Tanlangan kategoriya yoki turdagi mahsulot kartochkasida umumiy ranglar o'rniga shu ranglar va qo'shimcha maydonlar chiqadi (masalan, ofis kreslolarida — qoplama materiali, krestovina, mexanizm).</p>
+      <p class="tg-help">✓ belgili variant mahsulot qo'shishda <b>ko'rinadi</b>. Variantni <b>bosing</b> — belgisi olinadi va u <b>ko'rinmay</b> turadi (keyin yana bosib qaytarish mumkin). <b>×</b> — butunlay o'chirish.</p>
       <div id="fsRows">${(db.featureSets || []).map(fsRow).join('')}</div>
       <button type="button" data-act="fsAdd">${icon('plus')}To'plam qo'shish</button>
     </div>
@@ -7332,18 +7353,21 @@ function saveLists(quiet = false) {
     name: $('.fs-name', row).value.trim() || 'Xususiyatlar',
     applies: $$('.fs-applies .chip', row).map((c) => renamePath(c.dataset.v)),
     colors: $$('.fs-colors .chip', row).map((c) => c.dataset.v),
-    fields: $$('.fs-field', row).map((f) => ({ name: $('.fs-fname', f).value.trim(), options: $$('.chip', f).map((c) => c.dataset.v) })),
+    colorsHidden: $$('.fs-colors .chip.off', row).map((c) => c.dataset.v),
+    fields: $$('.fs-field', row).map((f) => ({ name: $('.fs-fname', f).value.trim(), options: $$('.chip', f).map((c) => c.dataset.v), hidden: $$('.chip.off', f).map((c) => c.dataset.v) })),
   })).map((set, i) => {
     // Ranglar bog'langan maydon (tartib raqami bo'yicha — nomi o'zgargan bo'lsa ham)
     const row = $$('#fsRows .fs-row')[i];
     const ctl = set.fields[Number($('.fs-ctl-sel', row).value)];
     const old = (db.featureSets || []).find((x) => x.id === set.id) || {};
     const colorsBy = Object.assign({}, old.colorsBy);
-    $$('.fs-cb', row).forEach((cb) => { colorsBy[cb.dataset.opt] = $$('.chip', cb).map((c) => c.dataset.v); });
+    const colorsByHidden = Object.assign({}, old.colorsByHidden);
+    $$('.fs-cb', row).forEach((cb) => { colorsBy[cb.dataset.opt] = $$('.chip', cb).map((c) => c.dataset.v); colorsByHidden[cb.dataset.opt] = $$('.chip.off', cb).map((c) => c.dataset.v); });
     return Object.assign(set, {
       fields: set.fields.filter((f) => f.name),
       colorField: $('.fs-ctl-sel', row).value !== '' && ctl?.name ? ctl.name : '',
       colorsBy,
+      colorsByHidden,
     });
   });
   db.colors = $$('#colorEditor .chip').map((c) => c.dataset.v);
@@ -8109,6 +8133,15 @@ const ACTIONS = {
     syncChips(box);
     if (box.dataset.ctl) refreshFeatures();
   },
+  fsGoto: (ds) => {
+    minimizeModal();
+    location.hash = '#settings/categories';
+    setTimeout(() => {
+      const row = $$('#fsRows .fs-row').find((r) => r.dataset.id === ds.id) || $('#fsRows');
+      row?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      row?.classList.add('fs-flash');
+    }, 250);
+  },
   chipRemove: (ds, el) => {
     // Kategoriya turi — so'rab, mahsulotlari bilan nima qilishni tanlab o'chiriladi
     if (el.closest('#catRows .cat-types')) return removeCatEntry('type', el.closest('.cat-row'), el.closest('.chip'));
@@ -8698,7 +8731,7 @@ Object.assign(ACTIONS, {
 // Ruxsatga bog'liq amallar (tugma ko'rinmasa ham bajarilmasin)
 const ACTION_PERMS = { newKit: 'products', exportProducts: 'products' };
 const ADMIN_ACTIONS = ['deleteProduct', 'unarchive', 'exportProducts', 'tgProduct', 'deleteParty', 'deletePayment',
-  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
+  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'fsGoto', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
   'serverSettings', 'refreshUsage', 'migrateLocal', 'rateRefresh', 'rateManual', 'rateAuto',
   'ldSel', 'ldFs', 'ldBold', 'ldCur', 'ldAlign', 'ldCenter', 'ldFull', 'ldTest', 'ldUndo', 'ldReset', 'ldSave'];
 
