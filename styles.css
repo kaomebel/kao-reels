@@ -1649,3 +1649,7 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 /* Brend */
 .brand-tag { color: var(--accent-dark); font-weight: 600; }
 .brand-field .field-label .ic { width: 15px; height: 15px; vertical-align: -2px; }
+
+/* O'lchov birligi miqdor yonida */
+.it-unit { display: block; margin-top: 2px; text-align: center; }
+.it-unit:empty { display: none; }

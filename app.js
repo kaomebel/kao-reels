@@ -535,6 +535,16 @@ const localDate = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString
 const today = () => localDate(new Date());
 const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
 const fmt = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// O'lchov birligi: dona (butun son) yoki kg / metr (kasr son, 3 xonagacha)
+const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
+const fmtQ = (v) => { const r = round3(v); const [i, f] = String(Math.abs(r)).split('.'); return (r < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (f ? ',' + f : ''); };
+const UNITS = [['dona', 'Dona'], ['kg', 'Kilogramm (kg)'], ['metr', 'Metr (m)']];
+const FRAC_UNITS = ['kg', 'metr'];
+const unitOf = (p) => p?.unit || 'dona';
+const isFrac = (p) => FRAC_UNITS.includes(p?.unit);
+const unitShort = (p) => (p?.unit === 'metr' ? 'm' : p?.unit === 'kg' ? 'kg' : 'dona');
+const qtyU = (q, p) => `${fmtQ(q)} ${unitShort(p)}`;
+const multiUnit = () => !!db.company?.multiUnit;
 const money = (v) => fmt(v) + " so'm";
 // ---------- Valyuta ----------
 // Narxlar so'mda yoki dollarda kiritiladi; dollardagi narx joriy kurs bo'yicha so'mga o'girib ko'rsatiladi.
@@ -771,8 +781,8 @@ function computeReserve() {
 
 function qtyIn(map, pid, wh) {
   const m = map[pid] || {};
-  if (wh) return m[wh] || 0;
-  return Object.values(m).reduce((s, q) => s + q, 0);
+  if (wh) return round3(m[wh] || 0);
+  return round3(Object.values(m).reduce((s, q) => s + q, 0));
 }
 
 // O'rtacha tannarx — qabul qilish va kirim hujjatlari bo'yicha o'rtacha tortilgan narx
@@ -1442,11 +1452,14 @@ function productForm(p = {}, readonly = false) {
       ${brandField(p)}
       <label>Ishlab chiqaruvchi / ta'minotchi<select name="makerId" id="makerSel">${makerOptions(p)}</select>
         <input name="makerNew" id="makerNew" placeholder="Fabrika yoki ta'minotchi nomi" hidden></label>
+      ${multiUnit() || isFrac(p) ? `<div class="field full"><span class="field-label">O'lchov birligi — nimada sotiladi</span><div class="seg seg-sm" role="radiogroup">
+        ${UNITS.map(([v, l]) => `<label><input type="radio" name="unit" value="${v}" ${unitOf(p) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        <div class="muted small">Kg va metrda miqdor kasr bo'lishi mumkin (masalan 1,5 kg yoki 2,35 m). Narx — 1 kg / 1 metr / 1 dona uchun.</div></div>` : ''}
       ${secToggles()}
       <div class="sec-size">${sizeField(p.size)}</div>
       <div class="field full feat-wrap" id="featBlock">${featureBlock(p.category, p.type, p)}</div>
       ${p.id ? '' : `<div class="field full"><span class="field-label">Boshlang'ich qoldiq — har bir omborda nechta bor</span>
-        <div class="wh-qty">${db.warehouses.map((w) => `<label>${esc(w.name)}<input type="number" min="0" step="1" name="initQty_${esc(w.id)}" value="0" inputmode="numeric"></label>`).join('')}</div></div>`}
+        <div class="wh-qty">${db.warehouses.map((w) => `<label>${esc(w.name)}<input type="number" min="0" ${multiUnit() ? 'step="any" inputmode="decimal"' : 'step="1" inputmode="numeric"'} name="initQty_${esc(w.id)}" value="0"></label>`).join('')}</div></div>`}
       ${isAdmin() ? field('Minimal qoldiq', 'minQty', p.minQty ?? 1, 'type="number" inputmode="numeric" min="0"') : ''}
       <div class="field full price-block">
         <span class="field-label">Narxlar valyutasi</span>
@@ -2516,7 +2529,7 @@ function readProduct(d, p) {
     origin: p.origin || '', // maydon olib tashlangan — eski qiymat o'zgarmaydi
     supplierId: supplierId || '',
     maker,
-    unit: p.unit || 'dona', // hamma mahsulot donada
+    unit: ['dona', 'kg', 'metr'].includes(d.unit) ? d.unit : p.unit || 'dona',
     priceCurrency: d.priceCurrency === 'USD' ? 'USD' : 'UZS',
     // Sotuvchi kelish narxini ko'rmaydi — uning formasida bu maydon yo'q
     buyPrice: d.buyPrice !== undefined ? num(d.buyPrice) : p.buyPrice || 0,
@@ -2558,7 +2571,7 @@ function newProduct(tpl = null) {
       db.products.push(p);
       // Har bir ombor uchun alohida kirim hujjati
       for (const w of db.warehouses) {
-        const qty = Math.max(0, Math.floor(num(d[`initQty_${w.id}`])));
+        const qty = Math.max(0, isFrac(p) ? round3(num(d[`initQty_${w.id}`])) : Math.floor(num(d[`initQty_${w.id}`])));
         if (!qty) continue;
         db.docs.push({
           id: uid(), type: 'enter', no: await nextNo('enter'), date: today(), warehouseId: w.id, userId: me.id,
@@ -2786,11 +2799,11 @@ function productHistory(id) {
     const payState = paid === null ? '' : d.type === 'order'
       ? (paid ? `<span class="muted">zaklad ${money(paid)}</span>` : '<span class="muted">to\'lanmagan</span>')
       : debtRest > 0.5 ? `<span class="debt">to'langan ${money(paid)} · <b>qolgan ${money(debtRest)}</b></span>` : total ? '<span class="ok">✓ to\'liq to\'langan</span>' : '';
-    const other = d.items.length > 1 ? `<div class="muted small">Shu hujjatda yana: ${esc(d.items.filter((x) => x !== it).map((x) => `${itemName(x)} ×${fmt(x.qty)}`).join(', '))}${seesMoney ? ` · hujjat jami ${money(total)}` : ''}</div>` : '';
+    const other = d.items.length > 1 ? `<div class="muted small">Shu hujjatda yana: ${esc(d.items.filter((x) => x !== it).map((x) => `${itemName(x)} ×${fmtQ(x.qty)}`).join(', '))}${seesMoney ? ` · hujjat jami ${money(total)}` : ''}</div>` : '';
     return `<div class="hist-card click ph-card ph-${kind(d)}" data-act="openDoc" data-id="${d.id}" data-kind="${kind(d)}">
       <div class="hc-head"><b>${fmtDate(d.date)}</b> · ${esc(t.one)} <span class="muted">${esc(d.no)}</span>${d.status && t.statuses ? ` <span class="muted small">(${esc(t.statuses[d.status] || '')})</span>` : ''}<span class="ph-go">›</span></div>
       ${who}
-      <div class="ph-line"><span>${fmt(it.qty)} dona${priceHidden ? '' : ` × ${money(it.price)}${it.disc ? ` <span class="muted small">(${fmt(it.listPrice)} − chegirma ${fmt(it.disc)})</span>` : ''}`}</span>${priceHidden ? '' : `<b>${money(it.qty * it.price)}</b>`}</div>
+      <div class="ph-line"><span>${qtyU(it.qty, p)}${priceHidden ? '' : ` × ${money(it.price)}${it.disc ? ` <span class="muted small">(${fmt(it.listPrice)} − chegirma ${fmt(it.disc)})</span>` : ''}`}</span>${priceHidden ? '' : `<b>${money(it.qty * it.price)}</b>`}</div>
       ${payState ? `<div class="ph-pay">${d.items.length > 1 ? '<span class="muted">Hujjat bo\'yicha:</span> ' : ''}${payState}</div>` : ''}
       ${other}
       <div class="ph-foot muted small"><span>${esc(wh)}${d.userId ? ` · ${esc(userName(d.userId))}` : ''}</span><span>${delta ? `${delta > 0 ? '+' : ''}${fmt(delta)} → ` : ''}omborda qoldi: <b>${fmt(rest)}</b></span></div>
@@ -2801,8 +2814,8 @@ function productHistory(id) {
     title: `Tarix: ${p.name}`,
     wide: true,
     body: `<div class="ph-sum">
-        <div><span>Omborda hozir</span><b>${fmt(qtyIn(ctx.stock, id))} dona</b></div>
-        <div><span>Jami sotilgan</span><b>${fmt(soldQty)} dona</b></div>
+        <div><span>Omborda hozir</span><b>${qtyU(qtyIn(ctx.stock, id), p)}</b></div>
+        <div><span>Jami sotilgan</span><b>${qtyU(soldQty, p)}</b></div>
         ${seesMoney ? `<div><span>Sotuvdan tushum</span><b>${money(soldSum)}</b></div>` : ''}
         ${sales[0] ? `<div><span>Oxirgi sotuv</span><b>${fmtDate(sales[0].d.date)}</b></div>` : ''}
       </div>
@@ -2939,9 +2952,9 @@ function partyHistoryHtml(c) {
     return `<div class="hist-card click" data-act="openDoc" data-id="${d.id}">
       <div class="hc-head"><b>${fmtDate(d.date)}</b> <span class="muted">${esc(d.no)}</span> · ${esc(t.one)}${d.status && t.statuses ? ` <span class="muted small">(${esc(t.statuses[d.status] || '')})</span>` : ''}</div>
       ${money_
-        ? `<div class="hist-items">${items.map((it) => `<div><span class="hi-name">${esc(itemName(it))}</span><span class="hi-sum">${fmt(it.qty)} × ${fmt(it.price)} = <b>${fmt(it.qty * it.price)}</b></span></div>`).join('')}${d.discount ? `<div class="muted"><span>Chegirma</span><span class="hi-sum">−${fmt(d.discount)}</span></div>` : ''}</div>
+        ? `<div class="hist-items">${items.map((it) => `<div><span class="hi-name">${esc(itemName(it))}</span><span class="hi-sum">${fmtQ(it.qty)} × ${fmt(it.price)} = <b>${fmt(it.qty * it.price)}</b></span></div>`).join('')}${d.discount ? `<div class="muted"><span>Chegirma</span><span class="hi-sum">−${fmt(d.discount)}</span></div>` : ''}</div>
           <div class="hc-foot"><span>${state}</span><b>${money(total)}</b></div>`
-        : `<div class="small">${items.map((it) => `${esc(itemName(it))} ×${fmt(it.qty)}`).join(', ')}</div>`}
+        : `<div class="small">${items.map((it) => `${esc(itemName(it))} ×${fmtQ(it.qty)}`).join(', ')}</div>`}
     </div>`;
   }).join('');
   // Jami: xaridlar (sotuvlar − qaytarishlar), to'langan, qolgan
@@ -3039,8 +3052,20 @@ const productLabel = (p) => (p ? p.name + (p.code ? ' · ' + p.code : '') : '');
 const productPath = (p) => [p.category || 'Kategoriyasiz', p.type].filter(Boolean).join(' › ');
 
 // Son kiritish: telefonda raqamli klaviatura va katta −/+ tugmalar
-function qtyStepper(cls, value, min = 1) {
-  return `<span class="qty-step"><button type="button" class="qs" data-d="-1" tabindex="-1" aria-label="Kamaytirish">−</button><input class="${cls}" type="number" inputmode="numeric" min="${min}" step="1" value="${value}"><button type="button" class="qs" data-d="1" tabindex="-1" aria-label="Ko'paytirish">+</button></span>`;
+function qtyStepper(cls, value, min = 1, frac = false) {
+  return `<span class="qty-step"><button type="button" class="qs" data-d="-1" tabindex="-1" aria-label="Kamaytirish">−</button><input class="${cls}" type="number" ${frac ? 'inputmode="decimal" min="0.001" step="any"' : `inputmode="numeric" min="${min}" step="1"`} value="${frac ? round3(value) : value}"><button type="button" class="qs" data-d="1" tabindex="-1" aria-label="Ko'paytirish">+</button></span>`;
+}
+// Qatordagi mahsulot almashsa — miqdor maydoni uning o'lchov birligiga moslanadi
+function setRowUnit(tr, p) {
+  const inp = tr?.querySelector('.it-qty');
+  if (!inp) return;
+  const frac = isFrac(p);
+  inp.inputMode = frac ? 'decimal' : 'numeric';
+  inp.step = frac ? 'any' : '1';
+  inp.min = frac ? '0.001' : '1';
+  if (!frac && inp.value) inp.value = Math.max(1, Math.round(num(inp.value)));
+  const u = tr.querySelector('.it-unit');
+  if (u) u.textContent = frac || multiUnit() ? unitShort(p) : '';
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.qty-step .qs');
@@ -3048,7 +3073,7 @@ document.addEventListener('click', (e) => {
   const input = b.parentElement.querySelector('input');
   if (input.disabled || input.closest('fieldset[disabled]')) return;
   const min = num(input.min) || 0;
-  input.value = Math.max(min, Math.round(num(input.value)) + Number(b.dataset.d));
+  input.value = input.step === 'any' ? round3(Math.max(min, num(input.value) + Number(b.dataset.d))) : Math.max(min, Math.round(num(input.value)) + Number(b.dataset.d));
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new Event('change', { bubbles: true }));
 });
@@ -3072,7 +3097,7 @@ function itemRowHtml(t, it = {}, cur = 'UZS') {
       <div class="it-path muted small">${p ? esc(productPath(p)) : ''}${it.kitName ? ` · <b>Komplekt: ${esc(it.kitName)}</b>` : ''}</div>
       ${t === DOC_TYPES.receipt ? supplierSelect(it.supplierId || p?.supplierId || '') : ''}</td>
     <td class="it-avail muted num"></td>
-    <td>${qtyStepper('it-qty', it.qty || 1)}</td>
+    <td>${qtyStepper('it-qty', it.qty || 1, 1, isFrac(p))}<span class="it-unit muted small">${isFrac(p) || (p && multiUnit()) ? unitShort(p) : ''}</span></td>
     <td><span class="money-wrap"><input class="it-price money" data-cur="${cur}" inputmode="decimal" value="${esc(fmtIn(listPrice ?? '', cur))}"><span class="cur">${CUR_SIGN[cur]}</span></span>
       ${rd ? `<label class="it-dl">Chegirma (1 dona)<span class="money-wrap"><input class="it-disc money disc-k" data-cur="USD" inputmode="decimal" placeholder="0" value="${esc(it.disc ? fmtIn(Math.round(it.disc / 10) / 100, 'USD') : '')}"><span class="cur">ming so'm</span></span></label>` : ''}
       <div class="it-min muted small"></div></td>
@@ -3630,6 +3655,7 @@ function choosePickedProduct(p) {
   picker.input.value = productLabel(p);
   td.querySelector('.it-path').textContent = productPath(p);
   setRowThumb(td, p);
+  setRowUnit(td.closest('tr'), p);
   closePicker();
   hidden.dispatchEvent(new Event('change', { bubbles: true }));
   const tr = td.closest('tr');
@@ -3971,7 +3997,8 @@ function readItems() {
   $$('#itemRows tr').forEach((tr) => {
     const productId = $('.it-product', tr).value;
     if (!productId) return;
-    const it = { productId, qty: Math.max(1, num($('.it-qty', tr).value)), price: num($('.it-price', tr).value) };
+    const qv = num($('.it-qty', tr).value);
+    const it = { productId, qty: isFrac(product(productId)) ? Math.max(0.001, round3(qv)) : Math.max(1, qv), price: num($('.it-price', tr).value) };
     const supSel = $('.it-sup', tr);
     if (supSel && supSel.value && supSel.value !== '__new') it.supplierId = supSel.value;
     // Qatordagi chegirma: saqlanadigan narx — sotish narxi (narx − chegirma), etiketka narxi va chegirma ham yoziladi
@@ -5779,7 +5806,7 @@ function viewUnpriced() {
       <td>${fmtDate(d.date)}<div class="muted small">${esc(d.no)} · ${esc(userName(d.userId))}</div></td>
       <td><b>${esc(itemName(it))}</b></td>
       <td><select class="up-sup"><option value="">—</option>${sups.map((c) => `<option value="${esc(c.id)}" ${c.id === (it.supplierId || d.counterpartyId) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td>
-      <td class="num">${fmt(it.qty)}</td>
+      <td class="num">${fmtQ(it.qty)}</td>
       <td><span class="money-wrap"><input class="money up-price" data-cur="${d.currency === 'USD' ? 'USD' : 'UZS'}" inputmode="decimal" placeholder="0"><span class="cur">${CUR_SIGN[d.currency === 'USD' ? 'USD' : 'UZS']}</span></span></td></tr>`).join('') || emptyRow(5, "Hammasi narxlangan ✓")}
     </tbody></table></div>
     ${list.length ? `<div class="toolbar"><button class="primary" data-act="savePrices">${icon('check')}Saqlash</button></div>` : ''}</div>`;
@@ -6017,7 +6044,7 @@ async function belowMinSeen(id, withNote) {
 }
 
 // Qaydnoma qatorlari: naqd kirim (qayerdan) va chiqim (nimaga)
-const csItemsHtml = (d) => `<div class="cs-items">${d.items.map((it) => `<div><span>${esc(itemName(it))}</span><span>${fmt(it.qty)} × ${fmt(it.price)} = <b>${fmt(it.qty * it.price)}</b></span></div>`).join('')}${d.discount ? `<div class="muted"><span>Chegirma</span><span>−${fmt(d.discount)}</span></div>` : ''}</div>`;
+const csItemsHtml = (d) => `<div class="cs-items">${d.items.map((it) => `<div><span>${esc(itemName(it))}</span><span>${fmtQ(it.qty)} × ${fmt(it.price)} = <b>${fmt(it.qty * it.price)}</b></span></div>`).join('')}${d.discount ? `<div class="muted"><span>Chegirma</span><span>−${fmt(d.discount)}</span></div>` : ''}</div>`;
 const csInRow = (p) => {
   const d = p.docId && doc(p.docId);
   const who = party(p.counterpartyId);
@@ -6448,7 +6475,7 @@ function viewProducts() {
         ${p.maker ? `<div class="muted small prod-origin">${icon('warehouse')}${esc(p.maker)}</div>` : ''}</td>
       ${showCost ? `<td class="num">${money(ctx.cost[p.id])}</td>` : ''}
       ${showPrice ? `<td class="num">${priceLabel(p)}${p.priceCurrency === 'USD' ? `<div class="muted small">${fmtUsd(p.salePrice)}</div>` : ''}${p.minPrice ? `<div class="muted small">eng kami: ${priceLabel(p, 'minPrice')}</div>` : ''}</td>` : ''}
-      <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${st}${rs ? `<div class="muted small">rezerv ${rs}</div>` : ''}</td>
+      <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${isFrac(p) ? qtyU(st, p) : st}${rs ? `<div class="muted small">rezerv ${fmtQ(rs)}</div>` : ''}</td>
       <td class="actions">${can('products') ? `<button class="small edit-btn" data-act="editProduct" data-id="${p.id}" title="Tahrirlash">${icon('edit')}<span>Tahrirlash</span></button>` : ''}${canAddProducts() && !isKit(p) ? `<button class="small edit-btn" data-act="copyProduct" data-id="${p.id}" title="Shu mahsulotga o'xshashini qo'shish (boshqa rang, tur...)">${icon('plus')}<span>O'xshash</span></button>` : ''}<button class="small icon-only" data-act="labelOne" data-id="${p.id}" title="Etiketka chop etish">${icon('tag')}</button>${admin ? `
         <button class="small icon-only" data-act="tgProduct" data-id="${p.id}" title="Telegram guruhga yuborish">${icon('send')}</button>
         ${p.archived ? `<button class="small" data-act="unarchive" data-id="${p.id}">Tiklash</button>` : `<button class="small danger icon-only" data-act="deleteProduct" data-id="${p.id}" title="O'chirish">${icon('trash')}</button>`}` : ''}
@@ -6502,7 +6529,7 @@ function viewStock() {
       const sale = salePriceUZS(p);
       tq += st; tc += st * cost; ts += st * sale;
       return `<tr class="click" data-act="productHistory" data-id="${p.id}">${thumbCell(p)}<td><b>${esc(p.name)}</b><div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div></td>
-        <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${st}</td><td class="num">${rs || ''}</td><td class="num">${st - rs}</td>
+        <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${isFrac(p) ? qtyU(st, p) : st}</td><td class="num">${rs ? fmtQ(rs) : ''}</td><td class="num">${fmtQ(st - rs)}</td>
         ${admin ? `<td class="num">${fmt(cost)}</td><td class="num">${fmt(st * cost)}</td>` : ''}<td class="num">${fmt(sale)}</td><td class="num">${fmt(st * sale)}</td></tr>`;
     }).join('');
   return toolbar('stock', {
@@ -7166,6 +7193,7 @@ function viewCompany() {
       <label class="full">Nomi<input id="coName" value="${esc(c.name)}"></label>
       <label>Telefon<input id="coPhone" class="phone" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(c.phone)}"></label>
       <label>Manzil<input id="coAddress" value="${esc(c.address)}"></label>
+      <label class="check full"><input type="checkbox" id="coUnits" ${c.multiUnit ? 'checked' : ''}> ⚖️ Mahsulotlar kilogramm va metrda ham sotiladi <span class="muted small">(yoqilsa — mahsulot kartochkasida «O'lchov birligi»: dona / kg / metr)</span></label>
       <label class="check full"><input type="checkbox" id="coDelivery" ${c.noDelivery ? '' : 'checked'}> ${icon('truck')} Yetkazib berish xizmati bor <span class="muted small">(o'chirilsa — sotuvda «Yetkazib beriladi» chiqmaydi, sotuv darhol yopiladi)</span></label>
       <label class="full">Buyurtma shartnomasining shartlari (har bir qatorga bitta band)
         <textarea id="coTerms" rows="7">${esc(c.contractTerms || DEFAULT_CONTRACT_TERMS)}</textarea></label>
@@ -8104,7 +8132,7 @@ const ACTIONS = {
     if (confirm(`${ids.length} ta mahsulot guruhga yuborilsinmi? Telegram cheklovi sababli har biri ~4 soniyada (jami ~${Math.ceil(ids.length * 4 / 60)} daqiqa); shu vaqt sahifani yopmang.`)) { tgReadForm(); commit(); telegramPostProducts(ids, true); }
   },
   coSave: () => {
-    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim(), noDelivery: !$('#coDelivery').checked || undefined });
+    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim(), noDelivery: !$('#coDelivery').checked || undefined, multiUnit: $('#coUnits').checked || undefined });
     save();
     alert('Saqlandi.');
   },
