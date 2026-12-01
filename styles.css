@@ -1653,3 +1653,22 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 /* O'lchov birligi miqdor yonida */
 .it-unit { display: block; margin-top: 2px; text-align: center; }
 .it-unit:empty { display: none; }
+
+/* Ovoz bilan sotuv */
+.voice-bar { margin: 4px 0 8px; }
+.voice-btn { width: 100%; justify-content: flex-start; gap: 8px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed var(--accent); background: var(--accent-soft); color: var(--text); }
+.voice-panel { margin: 0 0 10px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--card); }
+.vp-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.vp-mic { flex: none; width: 56px; height: 56px; padding: 0; justify-content: center; border-radius: 50%; border: none; background: var(--accent); color: var(--on-accent); font-size: 24px; box-shadow: 0 3px 10px rgba(0, 0, 0, .18); }
+.vp-mic.on { background: #c0392b; animation: vpPulse 1.2s ease-in-out infinite; }
+@keyframes vpPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(192, 57, 43, .45); } 50% { box-shadow: 0 0 0 10px rgba(192, 57, 43, 0); } }
+.vp-hint { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.vp-lang { flex: none; width: auto; padding: 6px 8px; font-size: 13px; }
+.voice-panel textarea { width: 100%; font-size: 15px; }
+.vp-actions { display: flex; gap: 8px; margin-top: 8px; }
+.vp-actions .primary { flex: 1; }
+.vp-result { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.vr-row { padding: 6px 10px; border-radius: 10px; font-size: 14px; background: var(--ok-soft); }
+.vr-row.warn { background: var(--accent-soft); }
+.vr-row.bad { background: var(--danger-soft); }
+.vr-find { margin-left: 6px; }

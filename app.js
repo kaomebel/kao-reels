@@ -3272,6 +3272,7 @@ function docForm(type, d) {
     ${customBlock}
     <div id="stdBlock" class="${hidesCost(t) ? 'no-cost' : ''}" ${custom ? 'hidden' : ''}>
     <h4>Mahsulotlar</h4>
+    ${t.price === 'sale' && type !== 'salesReturn' ? voicePanelHtml() : ''}
     <div class="table-wrap"><table class="items-table doc-items">
       <thead><tr><th>Mahsulot</th><th class="num">Omborda</th><th>Soni</th><th>Narxi</th><th class="num">Summa</th><th></th></tr></thead>
       <tbody id="itemRows">${items}</tbody>
@@ -3647,7 +3648,7 @@ function setRowThumb(td, p) {
   if (html) { sw.insertAdjacentHTML('afterbegin', html); hydratePhotos(sw); }
 }
 
-function choosePickedProduct(p) {
+function choosePickedProduct(p, opts = {}) {
   if (!p) return;
   const td = picker.input.closest('.it-pick');
   const hidden = td.querySelector('.it-product');
@@ -3660,12 +3661,196 @@ function choosePickedProduct(p) {
   hidden.dispatchEvent(new Event('change', { bubbles: true }));
   const tr = td.closest('tr');
   // Sotuvda omborda yo'q mahsulot tanlansa — shu yerning o'zida kirim qilish oynasi ochiladi
-  if (docFormCtx?.quick && !isKit(p) && tr) {
+  if (docFormCtx?.quick && !isKit(p) && tr && !opts.silent) {
     const have = qtyIn(computeStock(), p.id, docFormCtx.warehouseId?.());
     const need = num(tr.querySelector('.it-qty')?.value) || 1;
     if (have < need) return quickEntry({ productId: p.id, qty: need - have, row: tr });
   }
-  if (!isTouch()) tr?.querySelector('.it-qty')?.focus();
+  if (!isTouch() && !opts.silent) tr?.querySelector('.it-qty')?.focus();
+}
+
+// ---------- Ovoz bilan sotuv: gapiring — ro'yxat o'zi tuziladi, sotuvchi tekshirib sotadi ----------
+// Nutq → matn: telefon brauzerining o'zi (Google, o'zbek/rus tili). Matn → mahsulotlar: shu yerda, internetsiz ham.
+// Masalan: «petla 110 dan 4 ta, ruchka tilla 5064A dan 5 ta, 16 lik samorez 2 kilo, kromka 3 metr».
+function voicePanelHtml() {
+  return `<div class="voice-bar"><button type="button" class="voice-btn" id="voiceBtn">🎤 <b>Ovoz bilan kiritish</b> <span class="muted small">— gapiring, ro'yxat o'zi tuziladi</span></button></div>
+    <div class="voice-panel" id="voicePanel" hidden>
+      <div class="vp-top">
+        <button type="button" class="vp-mic" id="voiceMic" aria-label="Yozishni boshlash">🎤</button>
+        <div class="vp-hint" id="voiceHint">Mikrofonni bosing va gapiring. Masalan: <i>«petla 4 ta, ruchka 5064A dan 5 ta, 16 lik samorez 2 kilo»</i></div>
+        <select id="voiceLang" class="vp-lang" title="Til"><option value="uz-UZ">O'zbek</option><option value="ru-RU">Русский</option></select>
+      </div>
+      <textarea id="voiceText" rows="3" placeholder="Gapirganingiz shu yerga yoziladi (qo'lda ham yozish yoki tuzatish mumkin)"></textarea>
+      <div class="vp-actions"><button type="button" class="primary" id="voiceParse">✓ Ro'yxat tuzish</button><button type="button" class="small" id="voiceClear">Tozalash</button></div>
+      <div class="vp-result" id="voiceResult"></div>
+    </div>`;
+}
+
+const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
+const vNorm = (str) => String(str || '').toLowerCase().replace(/[а-яёўқғҳ]/g, (c) => CYR[c] ?? c)
+  .replace(/[ʻʼ’‘`']/g, '').replace(/(\d),(\d)/g, '$1.$2').replace(/[^a-z0-9.%\s-]/g, ' ').replace(/\s+/g, ' ').trim()
+  .replace(/\b(\d{3,})\s([a-ln-z])\b/g, '$1$2'); // «5064 a» → «5064a» (artikul)
+const V_NUM = { nol: 0, bir: 1, ikki: 2, uch: 3, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, toqqiz: 9, on: 10, yigirma: 20, ottiz: 30, qirq: 40, ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, toqson: 90,
+  odin: 1, odna: 1, dva: 2, dve: 2, tri: 3, chetire: 4, chetyre: 4, pyat: 5, shest: 6, sem: 7, vosem: 8, devyat: 9, desyat: 10, dvadtsat: 20, tridtsat: 30, sorok: 40, pyatdesyat: 50, sto: 100 };
+const V_UNIT = { ta: 'pcs', dona: 'pcs', dana: 'pcs', sht: 'pcs', shtuk: 'pcs', shtuki: 'pcs', shtuka: 'pcs', kilo: 'kg', kg: 'kg', kilogram: 'kg', kilogramm: 'kg', gram: 'g', gramm: 'g', gr: 'g', metr: 'm', m: 'm', metra: 'm', metrov: 'm', santimetr: 'cm', sm: 'cm', pachka: 'pcs', paket: 'pcs', korobka: 'pcs', komplekt: 'pcs' };
+const V_FILL = new Set(['va', 'yana', 'keyin', 'ham', 'misol', 'uchun', 'artikul', 'artikuli', 'artikulning', 'raqami', 'raqamli', 'nomer', 'kod', 'kodi', 'kodli', 'dan', 'ni', 'bering', 'ber', 'kerak', 'beraman', 'oldi', 'yoki', 'iltimos', 'i', 'eshe', 'yeshe', 'po', 'to', 'mana', 'shu', 'u', 'bu']);
+// Yozilishdagi farqlar bir xil hisoblanadi: petlya/petla, napravlyayushchiy/napravlyayushiy, xrom/hrom
+const vCanon = (w) => w.replace(/shch|sch|щ/g, 'sh').replace(/ts/g, 's').replace(/x/g, 'h').replace(/([bcdfghjklmnpqrstvwz])y/g, '$1').replace(/iy$/, 'i').replace(/(.)\1/g, '$1');
+const vStem = (w) => vCanon(w.length > 4 ? w.replace(/(lar)?(dan|ni|ga|dagi|da|lik|li)$/, '') : w);
+
+// Matndan son: «ikki yuz» → 200, «bir yarim» → 1.5, «12» → 12
+function vNumberAt(tokens, i) {
+  let total = 0, cur = 0, j = i, any = false;
+  for (; j < tokens.length; j++) {
+    const w = tokens[j];
+    if (/^\d+(\.\d+)?$/.test(w)) { if (any) break; cur += Number(w); any = true; j++; break; } // raqam so'z-son bilan qo'shilmaydi
+    if (w === 'yarim' || w === 'polovina') { cur += 0.5; any = true; continue; }
+    if (w === 'yuz') { cur = (cur || 1) * 100; any = true; continue; }
+    if (w === 'ming' || w === 'tisyacha') { total += (cur || 1) * 1000; cur = 0; any = true; continue; }
+    if (V_NUM[w] !== undefined) { cur += V_NUM[w]; any = true; continue; }
+    break;
+  }
+  return any ? { value: total + cur, next: j } : null;
+}
+
+function parseVoiceOrder(text) {
+  const chunks = vNorm(text).replace(/(\d+(?:\.\d+)?)(ta|kg|kilo|gr|gram|gramm|metr|m|sm|dona|sht)\b/g, '$1 $2')
+    .split(/[,;\n]|\.\s|\s(?:va|yana|keyin|ещё)\s/).map((x) => x.trim()).filter(Boolean);
+  const pieces = [];
+  chunks.forEach((chunk) => {
+    const tk = chunk.split(' ');
+    let words = [];
+    for (let i = 0; i < tk.length; i++) {
+      const n = vNumberAt(tk, i);
+      if (n && V_UNIT[tk[n.next]]) {
+        pieces.push({ words, qty: n.value, unit: V_UNIT[tk[n.next]] });
+        words = [];
+        i = n.next;
+        continue;
+      }
+      if (n && n.next === tk.length && words.length) { pieces.push({ words, qty: n.value, unit: '' }); words = []; break; } // oxirida birliksiz son — miqdor
+      words.push(tk[i]);
+    }
+    if (words.some((w) => !V_FILL.has(w))) pieces.push({ words, qty: 1, unit: '', noQty: true });
+  });
+  // «4 ta yoki 5 ta» — ikkinchi son nomsiz qoladi: tashlab yuboriladi (birinchisi olinadi)
+  return pieces.filter((x) => x.words.some((w) => !V_FILL.has(w)));
+}
+
+const lev = (a, b) => {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+function vMatch(words) {
+  const q = words.filter((w) => !V_FILL.has(w)).map(vStem).filter(Boolean);
+  if (!q.length) return null;
+  const scored = pickProducts().map((p) => {
+    const code = vNorm(p.code).replace(/[\s-]/g, '');
+    const pw = vNorm([p.name, p.code, p.brand, p.type, p.category, p.color, p.size, p.material, ...Object.values(p.attrs || {})].join(' ')).split(' ').filter(Boolean);
+    let score = 0;
+    q.forEach((w) => {
+      if (code && w.replace(/[-]/g, '') === code) { score += 10; return; }
+      let best = 0;
+      pw.forEach((x) => {
+        const xs = vStem(x);
+        if (x === w || xs === w) best = Math.max(best, /^\d/.test(w) ? 1.5 : 3);
+        else if (w.length >= 4 && xs.length >= 4 && (xs.startsWith(w) || w.startsWith(xs))) best = Math.max(best, 2);
+        else if (w.length >= 4 && lev(w, xs) <= 1) best = Math.max(best, 2);
+        else if (w.length >= 7 && lev(w, xs) <= 2) best = Math.max(best, 1);
+      });
+      score += best;
+    });
+    return { p, score };
+  }).filter((x) => x.score >= 2).sort((a, b) => b.score - a.score);
+  if (!scored.length) return null;
+  return { p: scored[0].p, unsure: scored.length > 1 && scored[1].score >= scored[0].score * 0.85 };
+}
+
+// Aytilgan birlikni mahsulot birligiga o'girish (200 gramm → 0,2 kg; 50 sm → 0,5 m)
+function vQty(piece, p) {
+  let q = piece.qty;
+  if (piece.unit === 'g' && p.unit === 'kg') q = q / 1000;
+  if (piece.unit === 'cm' && p.unit === 'metr') q = q / 100;
+  return isFrac(p) ? Math.max(0.001, round3(q)) : Math.max(1, Math.round(q));
+}
+
+function bindVoice(newRow) {
+  const panel = $('#voicePanel');
+  const ta = $('#voiceText');
+  const mic = $('#voiceMic');
+  const hint = $('#voiceHint');
+  const langSel = $('#voiceLang');
+  try { langSel.value = localStorage.getItem('bt-voice-lang') || 'uz-UZ'; } catch (e) { /* */ }
+  langSel.addEventListener('change', () => { try { localStorage.setItem('bt-voice-lang', langSel.value); } catch (e) { /* */ } });
+  $('#voiceBtn').addEventListener('click', () => { panel.hidden = !panel.hidden; if (!panel.hidden) mic.focus(); });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  let base = '';
+  const stop = () => { try { rec?.stop(); } catch (e) { /* */ } };
+  mic.addEventListener('click', () => {
+    if (!SR) {
+      hint.innerHTML = "Bu brauzerda ovozni yozish yo'q. Matn maydonini bosing va <b>klaviaturadagi 🎤</b> tugmasi bilan gapiring — so'ng «Ro'yxat tuzish».";
+      ta.focus();
+      return;
+    }
+    if (rec) { stop(); return; }
+    rec = new SR();
+    rec.lang = langSel.value;
+    rec.continuous = true;
+    rec.interimResults = true;
+    base = ta.value.trim() ? ta.value.trim() + ', ' : '';
+    rec.onresult = (e) => {
+      let fin = '', mid = '';
+      for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + ' ') : (mid += e.results[i][0].transcript));
+      ta.value = (base + fin + mid).replace(/\s+/g, ' ').trim();
+    };
+    rec.onerror = (e) => {
+      hint.textContent = e.error === 'not-allowed' ? "Mikrofonga ruxsat berilmagan — brauzer sozlamasida ruxsat bering." : e.error === 'no-speech' ? "Ovoz eshitilmadi — qayta urinib ko'ring." : 'Ovozni yozib bo\'lmadi: ' + e.error;
+    };
+    rec.onend = () => { rec = null; mic.classList.remove('on'); mic.textContent = '🎤'; if (ta.value.trim()) hint.textContent = "Tekshiring (kerak bo'lsa tuzating) va «Ro'yxat tuzish» ni bosing."; };
+    try {
+      rec.start();
+      mic.classList.add('on');
+      mic.textContent = '⏹';
+      hint.textContent = 'Gapiring… tugatgach ⏹ ni bosing.';
+    } catch (e) { rec = null; hint.textContent = 'Ovozni yozib bo\'lmadi: ' + e.message; }
+  });
+  $('#voiceClear').addEventListener('click', () => { stop(); ta.value = ''; $('#voiceResult').innerHTML = ''; });
+  $('#voiceParse').addEventListener('click', () => {
+    stop();
+    const pieces = parseVoiceOrder(ta.value);
+    const out = [];
+    pieces.forEach((piece) => {
+      const m = vMatch(piece.words);
+      const said = esc(piece.words.join(' ')) + (piece.noQty ? '' : ` — ${fmtQ(piece.qty)} ${piece.unit === 'pcs' ? 'ta' : piece.unit || ''}`);
+      if (!m) { out.push(`<div class="vr-row bad">⚠️ Topilmadi: «${said}» <button type="button" class="small vr-find" data-q="${esc(piece.words.filter((w) => !V_FILL.has(w)).join(' '))}">🔍 Qidirish</button></div>`); return; }
+      const row = $$('#itemRows tr').find((tr) => !$('.it-product', tr).value) || newRow();
+      const qty = vQty(piece, m.p);
+      $('.it-qty', row).value = qty;
+      picker.input = $('.it-search', row);
+      choosePickedProduct(m.p, { silent: true });
+      $('.it-qty', row).dispatchEvent(new Event('input', { bubbles: true }));
+      out.push(`<div class="vr-row ${m.unsure || piece.noQty ? 'warn' : 'ok'}">${m.unsure || piece.noQty ? '❓' : '✓'} <b>${esc(m.p.name)}</b>${m.p.code ? ` <span class="muted small">${esc(m.p.code)}</span>` : ''} — ${qtyU(qty, m.p)}
+        <span class="muted small">(«${said}»${piece.noQty ? ', soni aytilmadi — 1 qo\'yildi' : ''}${m.unsure ? ", o'xshashi ham bor — tekshiring" : ''})</span></div>`);
+    });
+    $('#voiceResult').innerHTML = out.length
+      ? out.join('') + '<p class="muted small">Ro\'yxatni tekshiring: noto\'g\'risini qatorda almashtiring, keyin «✓ Sotish».</p>'
+      : '<div class="vr-row bad">Mahsulot topilmadi — aniqroq ayting (nomi yoki artikuli va soni).</div>';
+  });
+  // Topilmagan — yangi qatorda qidiruvni o'sha so'z bilan ochish
+  $('#voiceResult').addEventListener('click', (e) => {
+    const b = e.target.closest('.vr-find');
+    if (!b) return;
+    const row = $$('#itemRows tr').find((tr) => !$('.it-product', tr).value) || newRow();
+    const inp = $('.it-search', row);
+    inp.focus();
+    inp.value = b.dataset.q;
+    picker.input = inp;
+    renderPicker();
+  });
 }
 
 function closePicker() {
@@ -3899,6 +4084,7 @@ function bindDocForm(type, editingId) {
     recalc();
   });
   $('#addItemRow').addEventListener('click', () => body.insertAdjacentHTML('beforeend', itemRowHtml(t, {}, curOf())));
+  if ($('#voiceBtn')) bindVoice(() => { body.insertAdjacentHTML('beforeend', itemRowHtml(t, {}, curOf())); return body.lastElementChild; });
   // Valyuta almashtirilsa — narxlar joriy kurs bo'yicha qayta hisoblanadi
   curRadios.forEach((r) => r.addEventListener('change', () => {
     const cur = curOf();
