@@ -1645,3 +1645,7 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 .ai-toggle { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--card); cursor: pointer; font-size: 14px; }
 .ai-toggle input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
 .ai-toggle:has(input:checked) { border-color: var(--accent); background: linear-gradient(90deg, #efe6ff, var(--accent-soft)); }
+
+/* Brend */
+.brand-tag { color: var(--accent-dark); font-weight: 600; }
+.brand-field .field-label .ic { width: 15px; height: 15px; vertical-align: -2px; }

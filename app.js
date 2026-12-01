@@ -188,6 +188,7 @@ function emptyDb() {
     driverChats: [],
     staffNames: [],
     cashShorts: [], // kassa topshirishda kam berilgan summalar (xodim to'liqlashi kerak)
+    brands: [], // mahsulot brendlari (Sozlamalar → Ro'yxatlar → Brendlar)
     customerTypes: DEFAULT_CUSTOMER_TYPES.slice(),
     regions: JSON.parse(JSON.stringify(DEFAULT_REGIONS)),
     currency: { rate: 0, date: '', source: '', updatedAt: '', manual: false },
@@ -1438,6 +1439,7 @@ function productForm(p = {}, readonly = false) {
       ${selectField('Kategoriya', 'category', cats, p.category || '', '', 'id="catSel"')}
       <label>Turi<select name="type" id="typeSel">${typeOptions(p.category, p.type)}</select>
         <input name="typeNew" id="typeNew" placeholder="Yangi tur nomi" hidden></label>
+      ${brandField(p)}
       <label>Ishlab chiqaruvchi / ta'minotchi<select name="makerId" id="makerSel">${makerOptions(p)}</select>
         <input name="makerNew" id="makerNew" placeholder="Fabrika yoki ta'minotchi nomi" hidden></label>
       ${secToggles()}
@@ -1463,6 +1465,20 @@ function productForm(p = {}, readonly = false) {
       ${!p.id && !readonly ? tgQuestion() : ''}
     </div>
   </div>`;
+}
+
+// Brend: Sozlamalardagi ro'yxat + mahsulotlarda ishlatilganlari. Ro'yxat bo'sh bo'lsa maydon chiqmaydi.
+const brandsAll = () => uniqNames([...(db.brands || []), ...db.products.map((p) => p.brand).filter(Boolean)]);
+function brandField(p) {
+  const list = brandsAll();
+  if (!list.length && !p.brand) return '';
+  const all = uniqNames([...list, ...(p.brand ? [p.brand] : [])]);
+  return `<div class="field full brand-field"><span class="field-label">${icon('tag')} Brend</span>
+    <div class="chips chips-pick chips-one">
+      ${all.map((b) => `<button type="button" class="chip ${b === p.brand ? 'on' : ''}" data-act="chipOne" data-v="${esc(b)}">${esc(b)}</button>`).join('')}
+      ${canAddProducts() ? `<input class="chip-add" placeholder="+ Boshqa brend" enterkeyhint="done">` : ''}
+    </div>
+    <input type="hidden" name="brand" value="${esc(p.brand || '')}"></div>`;
 }
 
 // Ishlab chiqaruvchi — ta'minotchilar ro'yxatidan (Kontragentlar) tanlanadi yoki shu yerda qo'shiladi
@@ -2496,6 +2512,7 @@ function readProduct(d, p) {
     color: d.color.trim(),
     material: d.material !== undefined ? splitList(d.material).join(', ') : p.material || '',
     attrs,
+    brand: d.brand !== undefined ? capFirst(d.brand) : p.brand || '',
     origin: p.origin || '', // maydon olib tashlangan — eski qiymat o'zgarmaydi
     supplierId: supplierId || '',
     maker,
@@ -3527,7 +3544,7 @@ function searchProducts(q) {
   return pickProducts()
     .map((p) => {
       const code = (p.code || '').toLowerCase();
-      const hay = [p.name, p.code, p.category, p.type, p.color, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase();
+      const hay = [p.name, p.code, p.brand, p.category, p.type, p.color, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase();
       const score = code === s ? 0 : code.startsWith(s) ? 1 : words.every((w) => hay.includes(w)) ? 2 : 9;
       return { p, score };
     })
@@ -6408,11 +6425,13 @@ function viewProducts() {
   const cat = db.categories.includes(filterVal('products.cat')) ? filterVal('products.cat') : '';
   const ptype = cat ? filterVal('products.type') : '';
   const arch = filterVal('products.arch') === '1';
+  const brand = brandsAll().includes(filterVal('products.brand')) ? filterVal('products.brand') : '';
   const list = db.products
     .filter((p) => !!p.archived === arch)
     .filter((p) => !cat || p.category === cat)
     .filter((p) => !ptype || nameKey(p.type) === nameKey(ptype))
-    .filter((p) => !q || [p.name, p.code, p.type, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q))
+    .filter((p) => !brand || p.brand === brand)
+    .filter((p) => !q || [p.name, p.code, p.brand, p.type, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q))
     .sort(newestFirst);
 
   const admin = isAdmin();
@@ -6424,7 +6443,7 @@ function viewProducts() {
     const rs = qtyIn(ctx.reserve, p.id);
     return `<tr>
       ${thumbCell(p)}
-      <td class="click" data-act="editProduct" data-id="${p.id}"><b>${esc(p.name)}</b>${p.labelDue ? ' <span class="ld-badge">🏷 etiketka</span>' : ''}<div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}</div>
+      <td class="click" data-act="editProduct" data-id="${p.id}"><b>${esc(p.name)}</b>${p.labelDue ? ' <span class="ld-badge">🏷 etiketka</span>' : ''}<div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div>
         ${p.size || p.color || p.material || productAttrs(p).length ? `<div class="prod-meta">${p.size ? `<span class="dt">${esc(p.size)} sm</span>` : ''}${p.material ? `<span>${esc(p.material)}</span>` : ''}${p.color ? `<span>${esc(p.color)}</span>` : ''}${productAttrs(p).map(([k, v]) => `<span title="${esc(k)}">${esc(v)}</span>`).join('')}</div>` : ''}
         ${p.maker ? `<div class="muted small prod-origin">${icon('warehouse')}${esc(p.maker)}</div>` : ''}</td>
       ${showCost ? `<td class="num">${money(ctx.cost[p.id])}</td>` : ''}
@@ -6438,7 +6457,8 @@ function viewProducts() {
   }).join('');
 
   return toolbar('products', {
-    extra: `<select data-filter="products.arch"><option value="">Faol</option><option value="1" ${arch ? 'selected' : ''}>Arxiv</option></select>`,
+    extra: `<select data-filter="products.arch"><option value="">Faol</option><option value="1" ${arch ? 'selected' : ''}>Arxiv</option></select>`
+      + (brandsAll().length ? `<select data-filter="products.brand"><option value="">Barcha brendlar</option>${brandsAll().map((b) => `<option ${b === brand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>` : ''),
     buttons: (canAddProducts() ? `<button class="primary" data-act="newProduct">${icon('plus')}Mahsulot</button>` : '') + (can('products') ? `<button data-act="exportProducts">${icon('download')}CSV</button>` : ''),
   }) + categoryBar('products.cat', db.products.filter((p) => !!p.archived === arch))
     + (cat ? typeBar('products.type', cat, db.products.filter((p) => !!p.archived === arch && p.category === cat)) : '')
@@ -6473,7 +6493,7 @@ function viewStock() {
   let tq = 0, tc = 0, ts = 0;
   const rows = db.products
     .filter((p) => !p.archived && (!cat || p.category === cat))
-    .filter((p) => !q || [p.name, p.code].join(' ').toLowerCase().includes(q))
+    .filter((p) => !q || [p.name, p.code, p.brand].join(' ').toLowerCase().includes(q))
     .sort(newestFirst)
     .map((p) => ({ p, st: qtyIn(ctx.stock, p.id, wh), rs: qtyIn(ctx.reserve, p.id, wh) }))
     .filter((r) => !onlyPos || r.st > 0)
@@ -6481,7 +6501,7 @@ function viewStock() {
       const cost = ctx.cost[p.id];
       const sale = salePriceUZS(p);
       tq += st; tc += st * cost; ts += st * sale;
-      return `<tr class="click" data-act="productHistory" data-id="${p.id}">${thumbCell(p)}<td><b>${esc(p.name)}</b><div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}</div></td>
+      return `<tr class="click" data-act="productHistory" data-id="${p.id}">${thumbCell(p)}<td><b>${esc(p.name)}</b><div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div></td>
         <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${st}</td><td class="num">${rs || ''}</td><td class="num">${st - rs}</td>
         ${admin ? `<td class="num">${fmt(cost)}</td><td class="num">${fmt(st * cost)}</td>` : ''}<td class="num">${fmt(sale)}</td><td class="num">${fmt(st * sale)}</td></tr>`;
     }).join('');
@@ -7309,6 +7329,10 @@ function viewCategories() {
       <p class="muted">Savdoda mijoz turi shu ro'yxatdan tanlanadi (Mebelchi, Domchi, Optomchi...).</p>
       <div id="ctypeEditor">${chipEditor(db.customerTypes, "+ Mijoz turi qo'shish (Enter)")}</div>
     </div>
+    <div class="card narrow"><h3>${icon('tag')}Brendlar</h3>
+      <p class="muted">Mahsulot qaysi brendga tegishli (masalan: Blum, Hettich, GTV, Boyard). Ro'yxat bo'sh bo'lsa, mahsulot kartochkasida «Brend» maydoni chiqmaydi. × — olib tashlash (mahsulotlardagi yozuv o'chmaydi).</p>
+      <div id="brandEditor">${chipEditor(db.brands || [], "+ Brend qo'shish (Enter)")}</div>
+    </div>
     <div class="toolbar lists-bar"><span id="listsSaved" class="lists-saved"></span><button class="primary" data-act="catSave">${icon('check')}Saqlash</button></div></div>`;
 }
 
@@ -7389,6 +7413,7 @@ function saveLists(quiet = false) {
   db.materialColors = mc;
   db.materials = Object.keys(mc);
   db.customerTypes = $$('#ctypeEditor .chip').map((c) => c.dataset.v);
+  if ($('#brandEditor')) db.brands = uniqNames($$('#brandEditor .chip').map((c) => capFirst(c.dataset.v)));
   // Viloyatlar: mavjud shahar/tumanlarning mahallalari saqlanib qoladi
   const oldRegions = db.regions;
   db.regions = $$('#regionRows .reg-row').map((row) => {
