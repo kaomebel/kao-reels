@@ -538,6 +538,7 @@ const num = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) 
 const fmt = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 // O'lchov birligi: dona (butun son) yoki kg / metr (kasr son, 3 xonagacha)
 const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const fmtQ = (v) => { const r = round3(v); const [i, f] = String(Math.abs(r)).split('.'); return (r < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (f ? ',' + f : ''); };
 const UNITS = [['dona', 'Dona'], ['kg', 'Kilogramm (kg)'], ['metr', 'Metr (m)']];
 const FRAC_UNITS = ['kg', 'metr'];
@@ -3300,6 +3301,8 @@ function docForm(type, d) {
     <div id="stdBlock" class="${hidesCost(t) ? 'no-cost' : ''}" ${custom ? 'hidden' : ''}>
     <h4>Mahsulotlar</h4>
     ${t.price === 'sale' && type !== 'salesReturn' ? voicePanelHtml() : ''}
+    ${type === 'salesReturn' ? `<button type="button" class="voice-btn" id="fromSaleBtn">🧾 <b>Chek bo'yicha qaytarish</b> <span class="muted small">— sotuvlar tarixidan chekni topib, mahsulotini tanlash</span></button>
+      ${d.baseId && doc(d.baseId) ? `<p class="small base-note">↩️ Asos: <b>${esc(DOC_TYPES[doc(d.baseId).type]?.one || '')} ${esc(doc(d.baseId).no)}</b> · ${fmtDate(doc(d.baseId).date)}</p>` : ''}` : ''}
     <div class="table-wrap"><table class="items-table doc-items">
       <thead><tr><th>Mahsulot</th><th class="num">Omborda</th><th>Soni</th><th>Narxi</th><th class="num">Summa</th><th></th></tr></thead>
       <tbody id="itemRows">${items}</tbody>
@@ -4111,6 +4114,7 @@ function bindDocForm(type, editingId) {
     recalc();
   });
   $('#addItemRow').addEventListener('click', () => body.insertAdjacentHTML('beforeend', itemRowHtml(t, {}, curOf())));
+  if ($('#fromSaleBtn')) $('#fromSaleBtn').addEventListener('click', () => pickSaleForReturn(readItems()));
   if ($('#voiceBtn')) bindVoice(() => { body.insertAdjacentHTML('beforeend', itemRowHtml(t, {}, curOf())); return body.lastElementChild; });
   // Valyuta almashtirilsa — narxlar joriy kurs bo'yicha qayta hisoblanadi
   curRadios.forEach((r) => r.addEventListener('change', () => {
@@ -4251,7 +4255,8 @@ function openDoc(type, existing, preset = {}) {
     if (!hidesCost(t)) extra.push({ label: 'Chop etish', onClick: () => printDoc(existing.id) });
     if (['receipt', 'enter'].includes(type)) extra.push({ label: 'Etiketkalar', onClick: () => docLabels(existing.id) });
     if (t.pay && (can('money') || (t.pay === 'in' && can('sale')))) extra.push({ label: "To'lov", onClick: () => newPayment(t.pay, { counterpartyId: existing.counterpartyId, docId: existing.id }) });
-    if (t.next && canUseDoc(t.next)) extra.push({ label: `→ ${DOC_TYPES[t.next].one}`, onClick: () => createFrom(existing.id) });
+    if (type === 'sale' && canUseDoc('salesReturn')) extra.push({ label: '↩️ Shu chekdan qaytarish', onClick: () => returnFromSale(existing.id) });
+    else if (t.next && canUseDoc(t.next)) extra.push({ label: `→ ${DOC_TYPES[t.next].one}`, onClick: () => createFrom(existing.id) });
     if (isAdmin()) extra.push({ label: "O'chirish", cls: 'danger', onClick: () => deleteDoc(existing.id) });
   }
   const author = existing?.userId && db.users.find((u) => u.id === existing.userId);
@@ -4528,6 +4533,90 @@ async function saveDoc(type, existing, preset, data, stock) {
   }
 }
 
+// ---------- Mijozdan qaytarish: chek (sotuv) bo'yicha ----------
+// Sotuvdan avval qaytarilgan miqdor (shu sotuvga bog'langan qaytarishlar)
+function returnedQty(saleId, productId) {
+  return round3(db.docs.filter((x) => x.type === 'salesReturn' && x.baseId === saleId)
+    .reduce((a, x) => a + x.items.filter((it) => it.productId === productId).reduce((b, it) => b + it.qty, 0), 0));
+}
+// Mijoz aslida to'lagan narx: qator narxi − umumiy chegirmaning 1 donaga ulushi
+function soldUnitPrice(d, it) {
+  const units = d.items.reduce((a, x) => a + x.qty, 0) || 1;
+  return Math.max(0, round2(it.price - (d.discount || 0) / units));
+}
+
+// Sotuv oynasidan: shu chekning mahsulotlarini tanlash oynasi darhol ochiladi
+function returnFromSale(id) {
+  pickSaleForReturn([]);
+  setTimeout(() => $(`#retList .ret-sale[data-id="${id}"]`)?.click(), 30);
+}
+
+function pickSaleForReturn(current = []) {
+  const sales = db.docs.filter((x) => x.type === 'sale').sort((a, b) => (b.date + (b.created || '')).localeCompare(a.date + (a.created || '')));
+  const listHtml = (q, date) => {
+    const s = vNorm(q);
+    const found = sales.filter((d) => (!date || d.date === date)
+      && (!s || vNorm([d.no, docPartyName(d), party(d.counterpartyId)?.phone, docItemsText(d), ...d.items.map((it) => product(it.productId)?.code)].join(' ')).includes(s)));
+    return found.slice(0, 60).map((d) => `<button type="button" class="ret-sale" data-id="${d.id}">
+        <span><b>${esc(d.no)}</b> · ${fmtDate(d.date)} ${nowTime(d.created)}${docPartyName(d) && d.counterpartyId !== 'retail' ? ` · 👤 ${esc(docPartyName(d))}` : ''}</span>
+        <span class="muted small">${esc(docItemsText(d))}</span><b class="ret-sum">${money(docTotal(d))}</b></button>`).join('')
+      || '<p class="muted">Topilmadi — chek raqami, mijoz yoki mahsulot nomini tekshiring.</p>';
+  };
+  openSubModal({
+    title: "🧾 Qaysi chekdan qaytariladi?",
+    submitText: "Qaytarishga qo'shish",
+    body: `<div class="ret-find"><input id="retQ" placeholder="Chek raqami (S-00012), mijoz, telefon yoki mahsulot" autocomplete="off"><input type="date" id="retDate" title="Sana"></div>
+      <div id="retList" class="ret-list">${listHtml('', '')}</div>
+      <div id="retItems" hidden></div>`,
+    onOpen: () => {
+      const upd = () => { $('#retList').innerHTML = listHtml($('#retQ').value, $('#retDate').value); };
+      $('#retQ').addEventListener('input', upd);
+      $('#retDate').addEventListener('change', upd);
+      $('#subSubmit').hidden = true;
+      $('#retList').addEventListener('click', (e) => {
+        const b = e.target.closest('.ret-sale');
+        if (!b) return;
+        const d = doc(b.dataset.id);
+        $('#retList').hidden = true;
+        $('.ret-find').hidden = true;
+        const box = $('#retItems');
+        box.hidden = false;
+        box.dataset.id = d.id;
+        box.innerHTML = `<p><b>${esc(d.no)}</b> · ${fmtDate(d.date)}${docPartyName(d) && d.counterpartyId !== 'retail' ? ` · 👤 ${esc(docPartyName(d))}` : ''} · <a href="javascript:void 0" id="retBack">← boshqa chek</a></p>
+          <p class="muted small">Qaytariladigan mahsulotni belgilang va sonini yozing:</p>
+          ${d.items.map((it, i) => {
+            const p = product(it.productId);
+            const left = round3(it.qty - returnedQty(d.id, it.productId));
+            return `<label class="ret-item ${left <= 0 ? 'done' : ''}"><input type="checkbox" data-i="${i}" ${left > 0 && d.items.length === 1 ? 'checked' : ''} ${left <= 0 ? 'disabled' : ''}>
+              <span class="ret-name"><b>${esc(itemName(it))}</b><span class="muted small">sotilgan ${p ? qtyU(it.qty, p) : it.qty} × ${money(soldUnitPrice(d, it))}${left < it.qty ? ` · avval qaytarilgan ${fmtQ(it.qty - left)}` : ''}</span></span>
+              ${left > 0 ? `<input type="number" class="ret-qty" data-i="${i}" min="${isFrac(p) ? 0.001 : 1}" max="${left}" step="${isFrac(p) ? 'any' : 1}" value="${left}" inputmode="decimal">` : '<span class="muted small">qaytarilgan</span>'}</label>`;
+          }).join('')}`;
+        $('#subSubmit').hidden = false;
+        $('#retBack').onclick = () => { box.hidden = true; $('#retList').hidden = false; $('.ret-find').hidden = false; $('#subSubmit').hidden = true; };
+      });
+    },
+    onSubmit: () => {
+      const box = $('#retItems');
+      const d = doc(box.dataset.id);
+      if (!d) return false;
+      const picked = $$('input[type=checkbox]:checked', box).map((c) => {
+        const i = +c.dataset.i;
+        const it = d.items[i];
+        const left = round3(it.qty - returnedQty(d.id, it.productId));
+        const q = Math.min(left, Math.max(0, round3(num($(`.ret-qty[data-i="${i}"]`, box)?.value))));
+        return q > 0 ? { productId: it.productId, qty: q, price: soldUnitPrice(d, it), kitId: it.kitId, kitName: it.kitName } : null;
+      }).filter(Boolean);
+      if (!picked.length) { alert('Qaytariladigan mahsulotni belgilang.'); return false; }
+      // Qaytarish oynasi shu chek ma'lumotlari bilan qayta ochiladi (mijoz, ombor, asos chek)
+      const keep = current.filter((it) => it.productId && !picked.some((x) => x.productId === it.productId));
+      setTimeout(() => openDoc('salesReturn', null, {
+        date: today(), counterpartyId: d.counterpartyId, warehouseId: d.warehouseId, currency: d.currency, rate: d.rate,
+        items: [...keep, ...picked], baseId: d.id, note: `Sotuv ${d.no} (${fmtDate(d.date)}) dan qaytarish`,
+      }), 50);
+    },
+  });
+}
+
 function createFrom(id) {
   const base = doc(id);
   const t = DOC_TYPES[base.type];
@@ -4553,8 +4642,24 @@ function createFrom(id) {
 
 function deleteDoc(id) {
   const d = doc(id);
+  if (!d || !isAdmin()) return;
   const t = DOC_TYPES[d.type];
   const pays = db.payments.filter((p) => p.docId === id);
+  // Sotuv amalga oshmagan bo'lsa — to'lovi ham o'chiriladi (pul kassada «osilib» qolmasin)
+  if (pays.length && t.pay) {
+    const sum = pays.reduce((a, p) => a + (p.dir === 'in' ? p.amount : -p.amount), 0);
+    openModal({
+      title: `🗑 ${t.one} ${d.no} — o'chirish`,
+      body: `<p>${esc(t.one)} <b>${esc(d.no)}</b> (${fmtDate(d.date)}${docPartyName(d) ? ', ' + esc(docPartyName(d)) : ''}) — ${esc(docItemsText(d))}, jami ${money(docTotal(d))}.</p>
+        <p>Unga bog'langan <b>${pays.length} ta to'lov — ${money(Math.abs(sum))}</b> bor.</p>
+        <p class="muted small">Sotuv amalga oshmagan (pul olinmagan yoki mijozga qaytarilgan) bo'lsa — to'lovlari bilan birga o'chiring. Pul olingan va kassada qolishi kerak bo'lsa — faqat sotuvni o'chiring.</p>`,
+      extra: [
+        { label: "🗑 Sotuv va to'lovlarini o'chirish", cls: 'danger', onClick: () => { const ids = new Set(pays.map((p) => p.id)); db.payments = db.payments.filter((p) => !ids.has(p.id)); db.docs = db.docs.filter((x) => x.id !== id); closeModal(); save(); toast(`${d.no} va uning to'lovlari o'chirildi`); } },
+        { label: "Faqat sotuvni o'chirish", onClick: () => { pays.forEach((p) => { p.docId = null; }); db.docs = db.docs.filter((x) => x.id !== id); closeModal(); save(); toast(`${d.no} o'chirildi, to'lov qoldi`); } },
+      ],
+    });
+    return;
+  }
   let msg = `${t.one} ${d.no} o'chirilsinmi?`;
   if (pays.length) msg += `\nUnga bog'langan ${pays.length} ta to'lov hujjatdan ajratiladi (o'chirilmaydi).`;
   if (!confirm(msg)) return;
@@ -6776,6 +6881,8 @@ function viewDocs(type) {
   if (isOrder) cols.push('Muddat', "Mas'ul");
   if (t.statuses) cols.push('Holati');
   if (isOrder) cols.push('');
+  const delCol = type === 'sale' && isAdmin();
+  if (delCol) cols.push('');
   // Inventarizatsiyada summa yo'q; tannarx ruxsati yo'q xodimga kirim summasi ko'rsatilmaydi
   const noSum = type === 'inventory' || hidesCost(t);
   const total = list.reduce((s, d) => s + (noSum ? 0 : docTotal(d)), 0);
@@ -6793,6 +6900,7 @@ function viewDocs(type) {
       ${isOrder ? `<td class="${d.deliveryDate && d.deliveryDate < today() && RESERVING.includes(d.status) ? 'debt' : ''}">${fmtDate(d.deliveryDate)}${d.orderKind === 'custom' ? '<div class="muted small">individual</div>' : ''}</td><td>${esc(d.responsible || '')}</td>` : ''}
       ${t.statuses ? `<td>${badge(t.statuses[d.status] || '', d.status)}</td>` : ''}
       ${isOrder ? `<td class="actions"><button class="small icon-only" data-act="contract" data-id="${d.id}" title="Shartnomani chop etish">${icon('file')}</button></td>` : ''}
+      ${delCol ? `<td class="actions"><button class="small danger icon-only" data-act="deleteDoc" data-id="${d.id}" title="Sotuvni o'chirish">${icon('trash')}</button></td>` : ''}
     </tr>`;
   }).join('');
 
@@ -8593,6 +8701,7 @@ const ACTIONS = {
     syncChips(box);
     if (box.dataset.ctl) refreshFeatures();
   },
+  deleteDoc: (ds) => deleteDoc(ds.id),
   varOpen: (ds, el) => {
     const chip = el.closest('.chip');
     const row = el.closest('.cat-row');
@@ -9200,7 +9309,7 @@ Object.assign(ACTIONS, {
 // Ruxsatga bog'liq amallar (tugma ko'rinmasa ham bajarilmasin)
 const ACTION_PERMS = { newKit: 'products', exportProducts: 'products' };
 const ADMIN_ACTIONS = ['deleteProduct', 'unarchive', 'exportProducts', 'tgProduct', 'deleteParty', 'deletePayment',
-  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'fsGoto', 'varOpen', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
+  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'fsGoto', 'varOpen', 'deleteDoc', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
   'serverSettings', 'refreshUsage', 'migrateLocal', 'rateRefresh', 'rateManual', 'rateAuto',
   'ldSel', 'ldFs', 'ldBold', 'ldCur', 'ldAlign', 'ldCenter', 'ldFull', 'ldTest', 'ldUndo', 'ldReset', 'ldSave'];
 

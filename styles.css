@@ -1705,3 +1705,18 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 .cat-var { margin: 6px 0 0 14px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--card-2); }
 .cat-var .field-label { display: block; margin-bottom: 4px; }
 .var-field:has(> input[type=hidden]:only-child) { display: none; }
+
+/* Chek bo'yicha qaytarish */
+.ret-find { display: flex; gap: 8px; margin-bottom: 8px; }
+.ret-find input[type=date] { width: auto; flex: none; }
+.ret-list { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; overscroll-behavior: contain; }
+.ret-sale { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "h s" "i s"; gap: 2px 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--card); }
+.ret-sale > span:first-child { grid-area: h; }
+.ret-sale > span.muted { grid-area: i; }
+.ret-sale .ret-sum { grid-area: s; white-space: nowrap; }
+.ret-item { display: flex; align-items: center; gap: 10px; padding: 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 12px; }
+.ret-item.done { opacity: .55; }
+.ret-item input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.ret-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ret-qty { width: 90px; flex: none; text-align: center; }
+.base-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--accent-soft); }
