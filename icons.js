@@ -62,6 +62,25 @@ const ICONS = {
   lamp: '<path d="M8 3h8l3 7H5z"/><path d="M12 10v9"/><path d="M8 21h8"/>',
   safe: '<rect x="4" y="3.5" width="16" height="16" rx="1.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v1M12 13.5v1M9 11.5h1M14 11.5h1"/><path d="M6 19.5V21M18 19.5V21"/>',
   pouf: '<ellipse cx="12" cy="8" rx="7" ry="2.5"/><path d="M5 8v8c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V8"/>',
+  // ---- Furnitura ----
+  hinge: '<circle cx="7" cy="12" r="3.8"/><circle cx="7" cy="12" r="1.4"/><path d="M10.8 12h3.7"/><rect x="14.5" y="7.5" width="6.5" height="9" rx="1.2"/><path d="M17.7 10h.01M17.7 14h.01"/>',
+  slide: '<rect x="2.5" y="7.5" width="19" height="3.5" rx="1"/><rect x="5.5" y="13" width="16" height="3.5" rx="1"/><path d="M6 9.25h.01M11 9.25h.01M16 9.25h.01M9 14.75h.01M14 14.75h.01M19 14.75h.01"/>',
+  screw: '<path d="M7.5 4h9l-1.6 3H9.1z"/><path d="M12 7v14"/><path d="M9.6 9.6l4.8 1.4M9.6 12.6l4.8 1.4M9.6 15.6l4.8 1.4"/>',
+  bolt: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3.2"/>',
+  handle: '<path d="M3 15.5h18"/><path d="M6 15.5V12a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3.5"/>',
+  knob: '<circle cx="12" cy="9" r="5"/><path d="M10.5 14v3.5h3V14"/><path d="M6.5 20.5h11"/>',
+  drill: '<rect x="10" y="2.5" width="4" height="5.5" rx=".8"/><path d="M10.6 8l2.8 2-2.8 2 2.8 2-2.8 2 2.8 2L12 21.5 10.6 18"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  leg: '<path d="M6 4h12"/><path d="M8 4l1.8 15h4.4L16 4"/><path d="M9 19.5h6"/>',
+  caster: '<path d="M8 3.5h8"/><path d="M12 3.5v3"/><path d="M8.5 6.5h7l-1 5"/><circle cx="12" cy="16" r="4.5"/><circle cx="12" cy="16" r="1.2"/>',
+  edgeBand: '<circle cx="9.5" cy="11" r="6.5"/><circle cx="9.5" cy="11" r="2.3"/><path d="M9.5 17.5h12"/>',
+  sink: '<path d="M2.5 11h19"/><path d="M4.5 11v2.5a4.5 4.5 0 0 0 4.5 4.5h6a4.5 4.5 0 0 0 4.5-4.5V11"/><path d="M12 11V6.5a2.3 2.3 0 0 1 4.6 0v.5"/><path d="M12 14.5h.01"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/>',
+  gasLift: '<path d="M3.5 20.5l4-4"/><path d="M6.6 14.6l7.8-7.8 2.8 2.8-7.8 7.8z"/><path d="M16.8 7.2l3.7-3.7"/>',
+  shelfPin: '<path d="M5 3.5v17"/><path d="M5 12.5h14"/><path d="M5 18l8-5.5"/>',
+  led: '<rect x="2.5" y="11" width="19" height="4.5" rx="1"/><path d="M6 13.25h.01M10 13.25h.01M14 13.25h.01M18 13.25h.01"/><path d="M6 8L5 5.5M12 7.5v-3M18 8l1-2.5"/>',
+  glue: '<path d="M10 2.5h4l1.2 4.5H8.8z"/><rect x="7" y="7" width="10" height="14" rx="2"/><path d="M10 12.5h4"/>',
+  profile: '<path d="M4 6h16v4.5h-5.5V19h-5v-8.5H4z"/>',
 };
 
 function icon(name, cls = '') {

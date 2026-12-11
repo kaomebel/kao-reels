@@ -2024,8 +2024,22 @@ function bindSizeField() {
 // --- Kategoriya ikonkalari ---
 // Tanlab olinadigan mebel ikonkalari (Sozlamalar → Ro'yxatlar)
 const FURNITURE_ICONS = ['bed', 'sofa', 'armchair', 'pouf', 'kitchen', 'dining', 'table', 'chair', 'officeChair', 'desk', 'wardrobe', 'dresser', 'bookshelf', 'tvStand', 'mirror', 'crib', 'mattress', 'lamp', 'safe', 'box'];
+// Mebel furniturasi (Konstrukt kabi furnitura do'konlari uchun)
+const FITTING_ICONS = ['hinge', 'slide', 'screw', 'bolt', 'handle', 'knob', 'drill', 'gear', 'leg', 'caster', 'edgeBand', 'sink', 'lock', 'gasLift', 'shelfPin', 'led', 'glue', 'profile'];
+// Ikonka tanlash oynasida qaysi guruh birinchi (furnitura do'konida — furnitura)
+const ICON_GROUPS = () => {
+  const groups = [['Furnitura', FITTING_ICONS], ['Mebel', FURNITURE_ICONS]];
+  return window.BT_CONFIG?.iconsFirst === 'fittings' ? groups : groups.reverse();
+};
 // Nomidagi so'z bo'yicha o'zi tanlanadi (birinchi mos kelgani); o'zgartirilgani db.categoryIcons da
 const ICON_RULES = [
+  // Furnitura
+  [/petl/i, 'hinge'], [/salazk|napravl|tandem|metaboks|yashik tizim/i, 'slide'], [/gaz.?lift|amortiz|podyomn|podemn|lift/i, 'gasLift'],
+  [/samorez|shurup|vint|konfirmat|evrovint|mixlar|mix\b/i, 'screw'], [/bolt|gayka|shayba/i, 'bolt'], [/knopka/i, 'knob'], [/ruchka|tutqich|skoba/i, 'handle'],
+  [/sverl|parma|frez/i, 'drill'], [/mexanizm|transformat/i, 'gear'], [/oyoq|nojka|nozhka|opora/i, 'leg'], [/rolik|g.?ildirak|kolesi/i, 'caster'],
+  [/kromka|lenta kromk/i, 'edgeBand'], [/moyka|rakovina|smesitel|kran/i, 'sink'], [/qulf|zamok/i, 'lock'], [/polka.?ushlag|kronshteyn|polkoderj|ushlagich/i, 'shelfPin'],
+  [/\bled\b|led lenta|podsvet/i, 'led'], [/yelim|klej|germetik/i, 'glue'], [/profil/i, 'profile'],
+  // Mebel
   [/komplekt/i, 'dining'],
   [/ofis kreslo|rahbar kreslo|kompyuter kreslo|ofis stul/i, 'officeChair'],
   [/yotoq|karavot/i, 'bed'], [/beshik|bolalar/i, 'crib'], [/matras|topper/i, 'mattress'],
@@ -7669,7 +7683,7 @@ function catRow(name, types) {
     <div class="cat-head"><button type="button" class="cat-ic-btn" data-act="catIconOpen" title="Ikonkani tanlash">${icon(chosen || categoryIcon(name))}</button>
       <input class="cat-name" value="${esc(name)}" placeholder="Kategoriya nomi">
       <button type="button" class="small danger icon-only" data-act="catDel" title="Kategoriyani olib tashlash">${icon('trash')}</button></div>
-    <div class="cat-ic-grid" hidden>${FURNITURE_ICONS.map((ic) => `<button type="button" class="${ic === (chosen || categoryIcon(name)) ? 'on' : ''}" data-act="catIconSet" data-ic="${ic}">${icon(ic)}</button>`).join('')}</div>
+    <div class="cat-ic-grid" hidden>${ICON_GROUPS().map(([g, list]) => `<div class="ic-group">${g}</div>${list.map((ic) => `<button type="button" class="${ic === (chosen || categoryIcon(name)) ? 'on' : ''}" data-act="catIconSet" data-ic="${ic}">${icon(ic)}</button>`).join('')}`).join('')}</div>
     <div class="cat-types">${chipEditor(types, '+ Tur qo\'shish (Enter)')}</div>
     <span class="field-label cat-col-label">${icon('tag')} Ranglari <span class="muted small">— bo'sh qolsa, pastdagi umumiy ranglar chiqadi</span></span>
     <div class="cat-colors">${chipEditor(db.categoryColors?.[name] || [], "+ Rang qo'shish (Enter)")}</div>

@@ -22,4 +22,6 @@ window.BT_CONFIG = {
   supabaseUrl: 'https://qxaqayqtpgbujesjjqqt.supabase.co',
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4YXFheXF0cGdidWplc2pqcXF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyMjI2NTQsImV4cCI6MjExMDc5ODY1NH0.rwoyQ2WoLKRUHS6bTe4TZo8BjE584436A6F9805G18U',
   siteUrl: 'https://kaomebel.github.io/kao-reels/konstrukt/',
+  // Furnitura do'koni: kategoriya ikonkalarida furnitura ikonkalari birinchi
+  iconsFirst: 'fittings',
 };
