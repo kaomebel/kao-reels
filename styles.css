@@ -1697,3 +1697,11 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 .rc-remote { flex-wrap: wrap; gap: 4px 6px; white-space: normal; text-align: center; line-height: 1.3; }
 
 .cat-ic-grid .ic-group { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+
+/* Turning xillari */
+.cat-types .chip .chip-var { width: 22px; height: 22px; padding: 0; margin-left: 2px; border: 1px solid var(--accent); border-radius: 50%; background: var(--card); color: var(--accent-dark); font-size: 15px; font-weight: 700; line-height: 1; justify-content: center; }
+.cat-types .chip .var-n { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); font-size: 11px; }
+.cat-vars:empty { display: none; }
+.cat-var { margin: 6px 0 0 14px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--card-2); }
+.cat-var .field-label { display: block; margin-bottom: 4px; }
+.var-field:has(> input[type=hidden]:only-child) { display: none; }

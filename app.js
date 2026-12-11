@@ -189,6 +189,7 @@ function emptyDb() {
     staffNames: [],
     cashShorts: [], // kassa topshirishda kam berilgan summalar (xodim to'liqlashi kerak)
     brands: [], // mahsulot brendlari (Sozlamalar → Ro'yxatlar → Brendlar)
+    typeVariants: {}, // turning xillari: { 'Kategoriya › Tur': ['Dovodchikli', 'Dovodchiksiz'] }
     customerTypes: DEFAULT_CUSTOMER_TYPES.slice(),
     regions: JSON.parse(JSON.stringify(DEFAULT_REGIONS)),
     currency: { rate: 0, date: '', source: '', updatedAt: '', manual: false },
@@ -1449,6 +1450,7 @@ function productForm(p = {}, readonly = false) {
       ${selectField('Kategoriya', 'category', cats, p.category || '', '', 'id="catSel"')}
       <label>Turi<select name="type" id="typeSel">${typeOptions(p.category, p.type)}</select>
         <input name="typeNew" id="typeNew" placeholder="Yangi tur nomi" hidden></label>
+      <div class="field full var-field" id="varBlock">${variantField(p.category, p.type, p.variant)}</div>
       ${brandField(p)}
       <label>Ishlab chiqaruvchi / ta'minotchi<select name="makerId" id="makerSel">${makerOptions(p)}</select>
         <input name="makerNew" id="makerNew" placeholder="Fabrika yoki ta'minotchi nomi" hidden></label>
@@ -2226,6 +2228,14 @@ function typeOptions(cat, value) {
     .map(([v, t]) => `<option value="${esc(v)}" ${v === (value || '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
 }
 
+function variantField(cat, type, value) {
+  const list = uniqNames([...variantsOf(cat, type), ...(value ? [value] : [])]);
+  if (!list.length) return '<input type="hidden" name="variant" value="">';
+  return `<span class="field-label">Xili — ${esc(type)}</span>
+    <div class="chips chips-pick chips-one">${list.map((v) => `<button type="button" class="chip ${v === value ? 'on' : ''}" data-act="chipOne" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+    <input type="hidden" name="variant" value="${esc(value || '')}">`;
+}
+
 function bindTypeField() {
   const cat = $('#catSel');
   const type = $('#typeSel');
@@ -2237,6 +2247,8 @@ function bindTypeField() {
   const refresh = () => {
     const box = $('#featBlock');
     if (box) box.innerHTML = featureBlock(cat.value, type.value, readFeatureDraft());
+    const vb = $('#varBlock');
+    if (vb) vb.innerHTML = variantField(cat.value, type.value, '');
   };
   cat.addEventListener('change', () => {
     type.innerHTML = typeOptions(cat.value, ''); toggle(); refresh();
@@ -2539,6 +2551,7 @@ function readProduct(d, p) {
     color: d.color.trim(),
     material: d.material !== undefined ? splitList(d.material).join(', ') : p.material || '',
     attrs,
+    variant: d.variant !== undefined ? d.variant : p.variant || '',
     brand: d.brand !== undefined ? capFirst(d.brand) : p.brand || '',
     origin: p.origin || '', // maydon olib tashlangan — eski qiymat o'zgarmaydi
     supplierId: supplierId || '',
@@ -3063,7 +3076,7 @@ function partyLabel(c, list = db.counterparties) {
 }
 
 const productLabel = (p) => (p ? p.name + (p.code ? ' · ' + p.code : '') : '');
-const productPath = (p) => [p.category || 'Kategoriyasiz', p.type].filter(Boolean).join(' › ');
+const productPath = (p) => [p.category || 'Kategoriyasiz', p.type, p.variant].filter(Boolean).join(' › ');
 
 // Son kiritish: telefonda raqamli klaviatura va katta −/+ tugmalar
 function qtyStepper(cls, value, min = 1, frac = false) {
@@ -3584,7 +3597,7 @@ function searchProducts(q) {
   return pickProducts()
     .map((p) => {
       const code = (p.code || '').toLowerCase();
-      const hay = [p.name, p.code, p.brand, p.category, p.type, p.color, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase();
+      const hay = [p.name, p.code, p.brand, p.category, p.type, p.variant, p.color, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase();
       const score = code === s ? 0 : code.startsWith(s) ? 1 : words.every((w) => hay.includes(w)) ? 2 : 9;
       return { p, score };
     })
@@ -6822,7 +6835,7 @@ function viewProducts() {
     .filter((p) => !cat || p.category === cat)
     .filter((p) => !ptype || nameKey(p.type) === nameKey(ptype))
     .filter((p) => !brand || p.brand === brand)
-    .filter((p) => !q || [p.name, p.code, p.brand, p.type, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q))
+    .filter((p) => !q || [p.name, p.code, p.brand, p.type, p.variant, p.material, p.color, p.origin, p.maker, p.size, ...Object.values(p.attrs || {})].join(' ').toLowerCase().includes(q))
     .sort(newestFirst);
 
   const admin = isAdmin();
@@ -6834,7 +6847,7 @@ function viewProducts() {
     const rs = qtyIn(ctx.reserve, p.id);
     return `<tr>
       ${thumbCell(p)}
-      <td class="click" data-act="editProduct" data-id="${p.id}"><b>${esc(p.name)}</b>${p.labelDue ? ' <span class="ld-badge">🏷 etiketka</span>' : ''}<div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div>
+      <td class="click" data-act="editProduct" data-id="${p.id}"><b>${esc(p.name)}</b>${p.labelDue ? ' <span class="ld-badge">🏷 etiketka</span>' : ''}<div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type, p.variant].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div>
         ${p.size || p.color || p.material || productAttrs(p).length ? `<div class="prod-meta">${p.size ? `<span class="dt">${esc(p.size)} sm</span>` : ''}${p.material ? `<span>${esc(p.material)}</span>` : ''}${p.color ? `<span>${esc(p.color)}</span>` : ''}${productAttrs(p).map(([k, v]) => `<span title="${esc(k)}">${esc(v)}</span>`).join('')}</div>` : ''}
         ${p.maker ? `<div class="muted small prod-origin">${icon('warehouse')}${esc(p.maker)}</div>` : ''}</td>
       ${showCost ? `<td class="num">${money(ctx.cost[p.id])}</td>` : ''}
@@ -6892,7 +6905,7 @@ function viewStock() {
       const cost = ctx.cost[p.id];
       const sale = salePriceUZS(p);
       tq += st; tc += st * cost; ts += st * sale;
-      return `<tr class="click" data-act="productHistory" data-id="${p.id}">${thumbCell(p)}<td><b>${esc(p.name)}</b><div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div></td>
+      return `<tr class="click" data-act="productHistory" data-id="${p.id}">${thumbCell(p)}<td><b>${esc(p.name)}</b><div class="muted small prod-path">${icon(productIcon(p))}${esc([p.code, p.category, p.type, p.variant].filter(Boolean).join(' · '))}${p.brand ? `${[p.code, p.category, p.type].some(Boolean) ? ' · ' : ''}<b class="brand-tag">${esc(p.brand)}</b>` : ''}</div></td>
         <td class="num ${st - rs <= (p.minQty || 0) ? 'debt' : ''}">${isFrac(p) ? qtyU(st, p) : st}</td><td class="num">${rs ? fmtQ(rs) : ''}</td><td class="num">${fmtQ(st - rs)}</td>
         ${admin ? `<td class="num">${fmt(cost)}</td><td class="num">${fmt(st * cost)}</td>` : ''}<td class="num">${fmt(sale)}</td><td class="num">${fmt(st * sale)}</td></tr>`;
     }).join('');
@@ -7677,6 +7690,12 @@ document.addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+// Turning xillari (3-daraja): Kategoriya › Tur › Xil. Xil kerak bo'lmagan turda — kiritilmaydi
+const variantsOf = (cat, type) => (cat && type ? db.typeVariants?.[`${cat} › ${type}`] || [] : []);
+const typeChip = (v, n = 0) => `<span class="chip on" tabindex="0" data-v="${esc(v)}">${esc(v)}${n ? `<small class="var-n">${n} xil</small>` : ''}<button type="button" class="chip-var" data-act="varOpen" title="Xillarini kiritish (masalan: dovodchikli / dovodchiksiz)" aria-label="${esc(v)} — xillari">+</button><button type="button" class="chip-x" data-act="chipRemove" title="Olib tashlash" aria-label="${esc(v)} — olib tashlash">×</button></span>`;
+const typeChipEditor = (cat, types) => `<div class="chips chips-edit">${types.map((t) => typeChip(t, variantsOf(cat, t).length)).join('')}<input class="chip-add" placeholder="+ Tur qo'shish (Enter)" enterkeyhint="done"></div>`;
+const variantBox = (type, list) => `<div class="cat-var" data-type="${esc(type)}"><span class="field-label">↳ <b>${esc(type)}</b> — xillari</span>${chipEditor(list, "+ Xil qo'shish (Enter)")}</div>`;
+
 function catRow(name, types) {
   const chosen = db.categoryIcons?.[name] || '';
   return `<div class="cat-row" data-orig="${esc(name)}" data-icon="${esc(chosen)}">
@@ -7684,7 +7703,8 @@ function catRow(name, types) {
       <input class="cat-name" value="${esc(name)}" placeholder="Kategoriya nomi">
       <button type="button" class="small danger icon-only" data-act="catDel" title="Kategoriyani olib tashlash">${icon('trash')}</button></div>
     <div class="cat-ic-grid" hidden>${ICON_GROUPS().map(([g, list]) => `<div class="ic-group">${g}</div>${list.map((ic) => `<button type="button" class="${ic === (chosen || categoryIcon(name)) ? 'on' : ''}" data-act="catIconSet" data-ic="${ic}">${icon(ic)}</button>`).join('')}`).join('')}</div>
-    <div class="cat-types">${chipEditor(types, '+ Tur qo\'shish (Enter)')}</div>
+    <div class="cat-types">${typeChipEditor(name, types)}</div>
+    <div class="cat-vars">${types.filter((t) => variantsOf(name, t).length).map((t) => variantBox(t, variantsOf(name, t))).join('')}</div>
     <span class="field-label cat-col-label">${icon('tag')} Ranglari <span class="muted small">— bo'sh qolsa, pastdagi umumiy ranglar chiqadi</span></span>
     <div class="cat-colors">${chipEditor(db.categoryColors?.[name] || [], "+ Rang qo'shish (Enter)")}</div>
   </div>`;
@@ -7747,12 +7767,18 @@ function saveLists(quiet = false) {
   const categories = [];
   const types = {};
   const colorsByCat = {};
+  const variants = {};
   const renames = [];
   $$('#catRows .cat-row').forEach((row) => {
     const name = $('.cat-name', row).value.trim();
     if (!name || categories.includes(name)) return;
     categories.push(name);
     types[name] = $$('.cat-types .chip', row).map((c) => c.dataset.v);
+    $$('.cat-vars .cat-var', row).forEach((box) => {
+      const t = box.dataset.type;
+      const list = $$('.chip', box).map((c) => capFirst(c.dataset.v));
+      if (types[name].includes(t) && list.length) variants[`${name} › ${t}`] = uniqNames(list);
+    });
     const cols = $$('.cat-colors .chip', row).map((c) => c.dataset.v);
     if (cols.length) colorsByCat[name] = cols;
     if (row.dataset.orig && row.dataset.orig !== name) renames.push([row.dataset.orig, name]);
@@ -7767,6 +7793,7 @@ function saveLists(quiet = false) {
   db.categories = categories;
   db.categoryTypes = types;
   db.categoryColors = colorsByCat;
+  db.typeVariants = variants;
   // Qo'lda tanlangan ikonkalar (tanlanmagani nomidan o'zi aniqlanadi)
   db.categoryIcons = {};
   $$('#catRows .cat-row').forEach((row) => {
@@ -7927,7 +7954,9 @@ function renameCatType(row, chip) {
   const v = (prompt(`«${old}» turining yangi nomi:`, old) || '').trim();
   if (!v || v === old) return;
   if ($$('.cat-types .chip', row).some((c) => c !== chip && c.dataset.v.toLowerCase() === v.toLowerCase())) return alert(`«${v}» turi allaqachon bor.`);
-  chip.outerHTML = editChip(v);
+  chip.outerHTML = typeChip(v, $$('.chip', $(`.cat-var[data-type="${CSS.escape(old)}"]`, row) || document.createElement('i')).length);
+  const vb = $(`.cat-var[data-type="${CSS.escape(old)}"]`, row);
+  if (vb) { vb.dataset.type = v; $('.field-label b', vb).textContent = v; }
   db.products.forEach((p) => { if (p.category === cat && p.type === old) p.type = v; });
   // Turga xos xususiyatlardagi bog'lanish ham yangilanadi
   $$('#fsRows .fs-applies .chip').forEach((c) => { if (c.dataset.v === `${cat} › ${old}`) c.outerHTML = editChip(`${cat} › ${v}`); });
@@ -8564,6 +8593,15 @@ const ACTIONS = {
     syncChips(box);
     if (box.dataset.ctl) refreshFeatures();
   },
+  varOpen: (ds, el) => {
+    const chip = el.closest('.chip');
+    const row = el.closest('.cat-row');
+    const t = chip.dataset.v;
+    let box = $(`.cat-var[data-type="${CSS.escape(t)}"]`, row);
+    if (!box) { $('.cat-vars', row).insertAdjacentHTML('beforeend', variantBox(t, [])); box = $(`.cat-var[data-type="${CSS.escape(t)}"]`, row); }
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('.chip-add', box).focus();
+  },
   fsGoto: (ds) => {
     minimizeModal();
     location.hash = '#settings/categories';
@@ -9162,7 +9200,7 @@ Object.assign(ACTIONS, {
 // Ruxsatga bog'liq amallar (tugma ko'rinmasa ham bajarilmasin)
 const ACTION_PERMS = { newKit: 'products', exportProducts: 'products' };
 const ADMIN_ACTIONS = ['deleteProduct', 'unarchive', 'exportProducts', 'tgProduct', 'deleteParty', 'deletePayment',
-  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'fsGoto', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
+  'ecAdd', 'ecDel', 'ecSave', 'staffAdd', 'staffDel', 'loMove', 'loReset', 'drvEdit', 'drvDel', 'drvLink', 'botSetup', 'tgSave', 'tgDetect', 'tgTest', 'tgAll', 'bfAdd', 'bfDel', 'tgTopicsCreate', 'tgTopicsReset', 'tgTopicIcons', 'coSave', 'editWh', 'deleteWh', 'catSave', 'catAdd', 'catDel', 'catIconOpen', 'catIconSet', 'fsAdd', 'fsDel', 'fsFieldAdd', 'fsFieldDel', 'fsGoto', 'varOpen', 'regAdd', 'regDel', 'chipRemove', 'backup', 'backupDetect', 'backupSend', 'demo', 'reset', 'editUser', 'exportDocs',
   'serverSettings', 'refreshUsage', 'migrateLocal', 'rateRefresh', 'rateManual', 'rateAuto',
   'ldSel', 'ldFs', 'ldBold', 'ldCur', 'ldAlign', 'ldCenter', 'ldFull', 'ldTest', 'ldUndo', 'ldReset', 'ldSave'];
 
@@ -9193,6 +9231,8 @@ document.addEventListener('keydown', (e) => {
   } else if (box.classList.contains('chips-pick')) {
     input.insertAdjacentHTML('beforebegin', `<button type="button" class="chip on" data-act="chipToggle" data-v="${esc(capFirst(v))}">${esc(capFirst(v))}</button>`);
     if (box.id === 'matChips') { syncChips(box); refreshFeatures(); return; }
+  } else if (box.closest('.cat-types')) {
+    input.insertAdjacentHTML('beforebegin', typeChip(v));
   } else {
     input.insertAdjacentHTML('beforebegin', editChip(v));
   }
