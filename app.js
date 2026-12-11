@@ -4219,6 +4219,7 @@ function openDoc(type, existing, preset = {}) {
     }
     const rcs = db.payments.filter((p) => p.docId === existing.id).flatMap((p) => p.receipts || []);
     if (rcs.length) extra.push({ label: `🧾 Chek (${rcs.length})`, onClick: () => showReceipts(rcs) });
+    if (type === 'sale') extra.push({ label: '🧾 Chek chiqarish', cls: 'primary-soft', onClick: () => showReceipt(existing.id) });
     if (type === 'order') extra.push({ label: 'Shartnoma', cls: 'primary-soft', onClick: () => printContract(existing.id) });
     if (!hidesCost(t)) extra.push({ label: 'Chop etish', onClick: () => printDoc(existing.id) });
     if (['receipt', 'enter'].includes(type)) extra.push({ label: 'Etiketkalar', onClick: () => docLabels(existing.id) });
@@ -4238,7 +4239,12 @@ function openDoc(type, existing, preset = {}) {
       stock = bindDocForm(type, existing?.id);
       if (!editable) $('#addItemRow').hidden = true;
     },
-    onSubmit: editable ? (data) => saveDoc(type, existing, preset, data, stock) : null,
+    onSubmit: editable ? async (data) => {
+      const r = await saveDoc(type, existing, preset, data, stock);
+      // Yangi sotuvdan keyin chek oynasi (Sozlamalar → Kompaniya → «Sotuvdan keyin chek ko'rsatilsin»)
+      if (r !== false && type === 'sale' && !existing && db.company?.receiptAuto && lastSavedDocId) { const id = lastSavedDocId; setTimeout(() => showReceipt(id), 150); }
+      return r;
+    } : null,
   });
 }
 
@@ -4407,6 +4413,7 @@ async function saveDoc(type, existing, preset, data, stock) {
   }
 
   const d = existing || Object.assign({ id: uid(), type, no: await nextNo(type), created: new Date().toISOString(), userId: me?.id }, preset.orderId ? { orderId: preset.orderId } : {}, preset.baseId ? { baseId: preset.baseId } : {});
+  lastSavedDocId = d.id;
   Object.assign(d, {
     date: data.date,
     counterpartyId,
@@ -4553,6 +4560,163 @@ function printDoc(id) {
     ${d.note ? `<p>${esc(d.note)}</p>` : ''}
     <p style="margin-top:48px">Topshirdi: ______________ &nbsp;&nbsp;&nbsp; Qabul qildi: ______________</p>
     </body></html>`);
+}
+
+// ---------- Kassa cheki: ko'rish → shu qurilmada yoki kassa kompyuterida chop etish ----------
+let lastSavedDocId = null;
+const receiptWidth = () => (db.company?.receiptWidth === 80 ? 80 : 58);
+const nowTime = (iso) => { const t = iso ? new Date(iso) : new Date(); return isNaN(t) ? '' : t.toTimeString().slice(0, 5); };
+
+function receiptInner(d) {
+  const co = db.company || {};
+  const c = d.counterpartyId && d.counterpartyId !== 'retail' ? party(d.counterpartyId) : null;
+  const total = docTotal(d);
+  const pays = db.payments.filter((p) => p.docId === d.id && p.dir === 'in' && p.method !== 'credit');
+  const paid = docPaid(d);
+  const rest = Math.max(0, total - paid);
+  const byMethod = {};
+  pays.forEach((p) => { byMethod[p.method] = (byMethod[p.method] || 0) + p.amount; });
+  const line = (l, r, cls = '') => `<div class="rc-ln ${cls}"><span>${l}</span><span>${r}</span></div>`;
+  return `<div class="rc">
+    <div class="rc-c rc-b rc-big">${esc(co.name || '')}</div>
+    ${co.address ? `<div class="rc-c">${esc(co.address)}</div>` : ''}${co.phone ? `<div class="rc-c">${esc(co.phone)}</div>` : ''}
+    <div class="rc-hr"></div>
+    ${line(`<b>Chek № ${esc(d.no)}</b>`, `${fmtDate(d.date)} ${nowTime(d.created)}`)}
+    ${userName(d.userId) ? line('Kassir:', esc(userName(d.userId))) : ''}
+    ${c ? line('Mijoz:', esc(c.name)) : ''}
+    <div class="rc-hr"></div>
+    ${d.items.map((it) => {
+      const p = product(it.productId);
+      const q = p ? qtyU(it.qty, p) : `${fmtQ(it.qty)} dona`;
+      return `<div class="rc-it"><div class="rc-name">${esc(itemName(it))}${p?.code ? ` <span class="rc-code">${esc(p.code)}</span>` : ''}</div>
+        ${line(`${q} × ${fmtIn(it.price, d.currency)}`, fmtIn(Math.round(it.qty * it.price * 100) / 100, d.currency))}
+        ${it.disc ? `<div class="rc-sub">chegirma: ${fmt(it.disc)} × ${fmtQ(it.qty)}</div>` : ''}</div>`;
+    }).join('')}
+    <div class="rc-hr"></div>
+    ${d.discount ? line('Chegirma:', '−' + fmtIn(d.discount, d.currency)) : ''}
+    ${d.currency === 'USD' ? line('Jami ($):', fmtUsd(docTotalCur(d)) + ` · kurs ${fmtRate(d.rate)}`) : ''}
+    ${line('JAMI:', money(total), 'rc-total')}
+    ${Object.entries(byMethod).map(([m, v]) => line((PAY_METHODS[m] || m) + ':', money(v))).join('')}
+    ${rest > 0.5 ? line('Qarz qoldi:', money(rest), 'rc-b') : paid > total + 0.5 ? line('Qaytim / haqdorlik:', money(paid - total)) : ''}
+    <div class="rc-hr"></div>
+    <div class="rc-c">${esc(co.receiptFooter || 'Xaridingiz uchun rahmat!')}</div>
+  </div>`;
+}
+
+const RECEIPT_CSS = (w) => `@page{margin:0}*{box-sizing:border-box}body{margin:0;padding:2mm 3mm 6mm;width:${w}mm;color:#000;background:#fff;font:${w === 80 ? 13 : 11.5}px/1.35 Arial,Helvetica,sans-serif}
+  .rc-c{text-align:center}.rc-b{font-weight:700}.rc-big{font-size:1.35em;margin-bottom:2px}.rc-hr{border-top:1px dashed #000;margin:5px 0}
+  .rc-ln{display:flex;justify-content:space-between;gap:6px}.rc-ln span:last-child{text-align:right;white-space:nowrap}
+  .rc-it{margin:3px 0}.rc-name{font-weight:600;word-break:break-word}.rc-code{font-weight:400}.rc-sub{font-size:.9em}
+  .rc-total{font-weight:700;font-size:1.3em;margin:3px 0}`;
+const receiptDoc = (d) => `<!doctype html><html><head><meta charset="utf-8"><title>Chek ${esc(d.no)}</title><style>${RECEIPT_CSS(receiptWidth())}</style></head><body>${receiptInner(d)}</body></html>`;
+
+function showReceipt(id) {
+  const d = doc(id);
+  if (!d) return alert('Sotuv topilmadi.');
+  const w = receiptWidth();
+  openModal({
+    title: `🧾 Chek — ${d.no}`,
+    body: `<p class="muted small">Chek qog'ozda shunday chiqadi (${w} mm):</p>
+      <div class="rc-paper rc-w${w}">${receiptInner(d)}</div>
+      <div class="rc-actions">
+        <button type="button" class="primary" id="rcPrintHere">🖨 Shu qurilmadan chop etish</button>
+        <div id="rcRemote"></div>
+        <div class="muted small" id="rcStatus"></div>
+      </div>`,
+    onOpen: () => {
+      $('#rcPrintHere').onclick = () => printHtml(receiptDoc(d));
+      renderRemotePrint(d);
+    },
+  });
+}
+
+// --- Kassa kompyuteri: telefondan yuborilgan cheklar shu yerda chiqadi (Supabase jonli kanali) ---
+const devId = () => { try { let v = localStorage.getItem('bt-device-id'); if (!v) { v = uid(); localStorage.setItem('bt-device-id', v); } return v; } catch (e) { return 'dev'; } };
+const lsGet = (k, def = '') => { try { return localStorage.getItem(k) ?? def; } catch (e) { return def; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* */ } };
+const isPrinterDevice = () => lsGet('bt-printer-on') === '1';
+const printerName = () => lsGet('bt-printer-name') || 'Kassa kompyuteri';
+const printNet = { ch: null, printers: [], pending: new Map() };
+
+function initPrintNet() {
+  if (printNet.ch || backend?.kind !== 'supabase' || !me || !backend.sb) return;
+  const ch = backend.sb.channel('bt-print', { config: { broadcast: { self: false }, presence: { key: devId() } } });
+  printNet.ch = ch;
+  ch.on('presence', { event: 'sync' }, () => {
+    const st = ch.presenceState();
+    printNet.printers = Object.entries(st).map(([key, metas]) => ({ key, ...(metas[0] || {}) })).filter((x) => x.role === 'printer' && x.key !== devId());
+    const open = $('#rcRemote');
+    if (open && open.dataset.doc) renderRemotePrint(doc(open.dataset.doc));
+    const pc = $('#printerOnline');
+    if (pc) pc.textContent = printNet.printers.length ? `Onlayn printer kompyuterlar: ${printNet.printers.map((p) => p.name).join(', ')}` : '';
+  });
+  ch.on('broadcast', { event: 'job' }, ({ payload }) => {
+    if (!isPrinterDevice() || payload?.to !== devId()) return;
+    printHtml(payload.html);
+    ch.send({ type: 'broadcast', event: 'done', payload: { jobId: payload.jobId, ok: true, by: printerName() } });
+    toast(`🧾 Telefondan chek: ${payload.no || ''}${payload.from ? ' · ' + payload.from : ''}`);
+  });
+  ch.on('broadcast', { event: 'done' }, ({ payload }) => {
+    const cb = printNet.pending.get(payload?.jobId);
+    if (cb) { printNet.pending.delete(payload.jobId); cb(payload); }
+  });
+  ch.subscribe((status) => { if (status === 'SUBSCRIBED') trackPrinter(); });
+}
+function trackPrinter() {
+  if (!printNet.ch) return;
+  if (isPrinterDevice()) printNet.ch.track({ role: 'printer', name: printerName(), user: me?.name || '' });
+  else printNet.ch.untrack();
+}
+
+function renderRemotePrint(d) {
+  const box = $('#rcRemote');
+  if (!box || !d) return;
+  box.dataset.doc = d.id;
+  if (backend?.kind !== 'supabase') { box.innerHTML = ''; return; }
+  initPrintNet();
+  const list = printNet.printers;
+  box.innerHTML = list.length
+    ? list.map((p) => `<button type="button" class="rc-remote" data-key="${esc(p.key)}">💻 Kompyuterda chop etish — <b>${esc(p.name)}</b> <span class="rc-on">● onlayn</span></button>`).join('')
+    : `<button type="button" class="rc-remote" disabled>💻 Kompyuterda chop etish — kompyuter yoqilmagan</button>
+       <div class="muted small">Kassa kompyuterida dasturni oching va Profil → «Bu kompyuter — chek printeri» ni yoqing.</div>`;
+  $$('.rc-remote[data-key]', box).forEach((b) => b.addEventListener('click', () => {
+    const jobId = uid();
+    const status = $('#rcStatus');
+    status.textContent = 'Yuborilmoqda…';
+    const timer = setTimeout(() => { if (printNet.pending.delete(jobId)) status.innerHTML = '<span class="debt">Kompyuter javob bermadi — u yoqilgan va dastur ochiq ekanini tekshiring.</span>'; }, 8000);
+    printNet.pending.set(jobId, (r) => { clearTimeout(timer); status.innerHTML = `<span class="ok">✓ ${esc(r.by || 'Kompyuter')} chekni chop etishga yubordi.</span>`; });
+    printNet.ch.send({ type: 'broadcast', event: 'job', payload: { jobId, to: b.dataset.key, html: receiptDoc(d), no: d.no, from: me?.name || '' } });
+  }));
+}
+
+function printerCardHtml() {
+  if (backend?.kind !== 'supabase') return '';
+  return `<div class="printer-card">
+    <label class="check"><input type="checkbox" id="printerOn" ${isPrinterDevice() ? 'checked' : ''}> 🖨 <b>Bu kompyuter — chek printeri</b> <span class="muted small">(telefondan yuborilgan cheklar shu yerda chiqadi)</span></label>
+    <label>Nomi<input id="printerName" value="${esc(printerName())}" placeholder="Kassa kompyuteri"></label>
+    <button type="button" class="small" id="printerTest">🧪 Sinov cheki</button>
+    <div class="muted small" id="printerOnline"></div>
+    <p class="muted small">Chek so'ramasdan darhol chiqishi uchun Chrome'ni <code>--kiosk-printing</code> bilan oching (yorliq xususiyatlarida «Obyekt» oxiriga qo'shiladi) va chek printerini «standart printer» qiling. Bu sahifa (dastur) kompyuterda ochiq turishi kerak.</p>
+  </div>`;
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'printerOn') { lsSet('bt-printer-on', e.target.checked ? '1' : '0'); initPrintNet(); trackPrinter(); }
+  if (e.target.id === 'printerName') { lsSet('bt-printer-name', e.target.value.trim()); trackPrinter(); }
+});
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'printerTest') return;
+  const fake = { id: 'test', no: 'SINOV', date: today(), created: new Date().toISOString(), userId: me?.id, items: [{ name: 'Sinov mahsuloti', qty: 1, price: 1000 }], discount: 0 };
+  printHtml(`<!doctype html><html><head><meta charset="utf-8"><style>${RECEIPT_CSS(receiptWidth())}</style></head><body>${receiptInner(fake)}</body></html>`);
+});
+
+// Qisqa xabar (pastda bir necha soniya)
+function toast(text) {
+  let el = $('#btToast');
+  if (!el) { el = document.createElement('div'); el.id = 'btToast'; document.body.append(el); }
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('show'), 4000);
 }
 
 // Chop etish: yashirin ichki oyna orqali — telefonga o'rnatilgan ilovada ham ishlaydi
@@ -7379,6 +7543,11 @@ function viewCompany() {
       <label class="full">Nomi<input id="coName" value="${esc(c.name)}"></label>
       <label>Telefon<input id="coPhone" class="phone" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(c.phone)}"></label>
       <label>Manzil<input id="coAddress" value="${esc(c.address)}"></label>
+      <div class="field full"><span class="field-label">🧾 Kassa cheki — qog'oz kengligi</span><div class="seg seg-sm" role="radiogroup">
+        <label><input type="radio" name="coRcW" value="58" ${c.receiptWidth === 80 ? '' : 'checked'}><span>58 mm</span></label>
+        <label><input type="radio" name="coRcW" value="80" ${c.receiptWidth === 80 ? 'checked' : ''}><span>80 mm</span></label></div></div>
+      <label class="full">Chek oxiridagi yozuv<input id="coRcFoot" value="${esc(c.receiptFooter || '')}" placeholder="Xaridingiz uchun rahmat!"></label>
+      <label class="check full"><input type="checkbox" id="coRcAuto" ${c.receiptAuto ? 'checked' : ''}> 🧾 Sotuvdan keyin chek oynasi darhol ochilsin</label>
       <label class="check full"><input type="checkbox" id="coUnits" ${c.multiUnit ? 'checked' : ''}> ⚖️ Mahsulotlar kilogramm va metrda ham sotiladi <span class="muted small">(yoqilsa — mahsulot kartochkasida «O'lchov birligi»: dona / kg / metr)</span></label>
       <label class="check full"><input type="checkbox" id="coDelivery" ${c.noDelivery ? '' : 'checked'}> ${icon('truck')} Yetkazib berish xizmati bor <span class="muted small">(o'chirilsa — sotuvda «Yetkazib beriladi» chiqmaydi, sotuv darhol yopiladi)</span></label>
       <label class="full">Buyurtma shartnomasining shartlari (har bir qatorga bitta band)
@@ -7887,6 +8056,7 @@ function viewProfile() {
         <button type="button" data-act="editMe">${icon('users')}<span>Ism va parolni o'zgartirish</span></button>
         <button type="button" data-act="toggleTheme">${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'Kunduzgi mavzuga o\'tish' : 'Tungi mavzuga o\'tish'}</span></button>
         <button type="button" data-act="goInstall">${icon('phone')}<span>Telefonga o'rnatish</span></button>
+        ${printerCardHtml()}
         <button type="button" class="danger" data-act="logout">${icon('logout')}<span>Chiqish</span></button>
       </div>
     </div>`;
@@ -8170,6 +8340,7 @@ function render() {
   me = Object.assign(me, db.users.find((u) => u.id === me.id));
   $('#authForm').innerHTML = '';
   $('#userName').innerHTML = `<b>${esc(me.name)}</b><span>${ROLES[me.role]}</span>`;
+  if (isPrinterDevice()) setTimeout(initPrintNet, 0);
   // Xodim: kassasidagi naqd pul doim ko'rinib turadi (bosilsa — batafsil qaydnoma)
   const pill = $('#cashPill');
   if (pill) {
@@ -8318,7 +8489,8 @@ const ACTIONS = {
     if (confirm(`${ids.length} ta mahsulot guruhga yuborilsinmi? Telegram cheklovi sababli har biri ~4 soniyada (jami ~${Math.ceil(ids.length * 4 / 60)} daqiqa); shu vaqt sahifani yopmang.`)) { tgReadForm(); commit(); telegramPostProducts(ids, true); }
   },
   coSave: () => {
-    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim(), noDelivery: !$('#coDelivery').checked || undefined, multiUnit: $('#coUnits').checked || undefined });
+    Object.assign(db.company, { name: $('#coName').value.trim(), phone: $('#coPhone').value.trim(), address: $('#coAddress').value.trim(), contractTerms: $('#coTerms').value.trim(), noDelivery: !$('#coDelivery').checked || undefined, multiUnit: $('#coUnits').checked || undefined,
+      receiptWidth: $('input[name=coRcW]:checked')?.value === '80' ? 80 : 58, receiptFooter: $('#coRcFoot').value.trim() || undefined, receiptAuto: $('#coRcAuto').checked || undefined });
     save();
     alert('Saqlandi.');
   },
