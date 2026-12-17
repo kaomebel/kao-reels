@@ -3,6 +3,25 @@
 Instagram, Telegram, YouTube va TikTok'dagi **direkt va komentariyalarga sizning uslubingizda javob beradigan**,
 hamda **kontent plan tuzib, Reels montaj qilib, o'zi joylaydigan** dastur. AI qismi Claude'da ishlaydi.
 
+## ⚡ Eng oson yo'l: Instagram, serversiz (3 qadam)
+
+Dastur GitHub'ning o'zida har 10 daqiqada ishlaydi va yangi komentlar hamda direktlarga javob beradi.
+Server, domen, webhook kerak emas.
+
+1. **Instagram token** oling: developers.facebook.com → ilova → *Instagram → API setup with Instagram login* →
+   hisobingizni qo'shing → **Generate token** (`IGAA...` bilan boshlanadi).
+2. **Claude kaliti** oling: console.anthropic.com → API Keys.
+3. GitHub → shu repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   `IG_ACCESS_TOKEN` va `ANTHROPIC_API_KEY`.
+   (Ixtiyoriy: `TELEGRAM_BOT_TOKEN` + `OWNER_TELEGRAM_ID` — murakkab savollar sizga Telegramda keladi.)
+
+Sinash: **Actions → Instagram AI javob → Run workflow** (`dry_run` belgilangan bo'lsa hech narsa yuborilmaydi,
+faqat AI qanday javob berishini logda ko'rasiz). Yoqsa — boshqa hech narsa qilish shart emas, har 10 daqiqada o'zi ishlaydi.
+
+- Faqat oxirgi 24 soatdagi va hali javob berilmagan komentlar/direktlarga javob beradi.
+- Shikoyat, savdolashish, noma'lum narx — javob bermaydi, sizga qoldiradi.
+- Token 60 kun amal qiladi — keyin yangisini olib, secret'ni yangilang.
+
 ## Nima qila oladi
 
 | Platforma | Direkt | Komentariya | Video joylash |

@@ -1,0 +1,55 @@
+# Instagram komentlari va direktlariga har 10 daqiqada AI javob beradi. Server kerak emas.
+# Sozlash: GitHub -> repo Settings -> Secrets and variables -> Actions -> New repository secret:
+#   ANTHROPIC_API_KEY, IG_ACCESS_TOKEN  (majburiy)
+#   TELEGRAM_BOT_TOKEN, OWNER_TELEGRAM_ID  (ixtiyoriy: murakkab savollarni sizga yuboradi)
+name: Instagram AI javob
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Faqat ko'rsatish, hech narsa yubormaslik"
+        type: boolean
+        default: true
+
+concurrency:
+  group: instagram-ai
+  cancel-in-progress: false
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Kalitlar bormi?
+        id: check
+        env:
+          A: ${{ secrets.ANTHROPIC_API_KEY }}
+          I: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$A" ] || [ -z "$I" ]; then
+            echo "ANTHROPIC_API_KEY yoki IG_ACCESS_TOKEN kiritilmagan — o'tkazib yuborildi."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.ok == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - if: steps.check.outputs.ok == 'true'
+        run: pip install -r requirements.txt
+      - name: Javob berish
+        if: steps.check.outputs.ok == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OWNER_TELEGRAM_ID: ${{ secrets.OWNER_TELEGRAM_ID }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: python -m app.ig_poll

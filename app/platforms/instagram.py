@@ -17,10 +17,10 @@ from .. import config
 log = logging.getLogger("instagram")
 
 
-async def _req(method: str, path: str, timeout: float = 30, **kw):
-    params = kw.pop("params", {}) | {"access_token": config.IG_ACCESS_TOKEN}
+async def req(method: str, path: str, timeout: float = 30, **kw):
+    headers = {"Authorization": f"Bearer {config.IG_ACCESS_TOKEN}"}
     async with httpx.AsyncClient(timeout=timeout) as c:
-        r = await c.request(method, f"{config.IG_API}/{path.lstrip('/')}", params=params, **kw)
+        r = await c.request(method, f"{config.IG_API}/{path.lstrip('/')}", headers=headers, **kw)
     if r.status_code >= 400:
         raise RuntimeError(f"Instagram {path}: {r.status_code} {r.text}")
     return r.json()
@@ -36,17 +36,17 @@ def verify_signature(body: bytes, header: str | None) -> bool:
 
 
 async def send_dm(recipient_id: str, text: str):
-    return await _req("POST", f"{config.IG_USER_ID}/messages",
+    return await req("POST", f"{config.IG_USER_ID}/messages",
                       json={"recipient": {"id": recipient_id}, "message": {"text": text}})
 
 
 async def reply_comment(comment_id: str, text: str):
-    return await _req("POST", f"{comment_id}/replies", params={"message": text})
+    return await req("POST", f"{comment_id}/replies", params={"message": text})
 
 
 async def media_caption(media_id: str) -> str:
     try:
-        d = await _req("GET", media_id, params={"fields": "caption"})
+        d = await req("GET", media_id, params={"fields": "caption"})
         return (d.get("caption") or "")[:500]
     except Exception:
         return ""
@@ -89,18 +89,18 @@ async def handle_webhook(payload: dict):
 
 async def publish_reel(video_url: str, caption: str) -> str:
     """Reels joylaydi. video_url — internetdan ochiq bo'lishi kerak (PUBLIC_BASE_URL)."""
-    container = await _req("POST", f"{config.IG_USER_ID}/media", params={
+    container = await req("POST", f"{config.IG_USER_ID}/media", params={
         "media_type": "REELS", "video_url": video_url, "caption": caption, "share_to_feed": "true",
     })
     cid = container["id"]
     for _ in range(60):  # ~10 daqiqagacha kutamiz
         await asyncio.sleep(10)
-        st = await _req("GET", cid, params={"fields": "status_code,status"})
+        st = await req("GET", cid, params={"fields": "status_code,status"})
         if st.get("status_code") == "FINISHED":
             break
         if st.get("status_code") in ("ERROR", "EXPIRED"):
             raise RuntimeError(f"Instagram video qayta ishlanmadi: {st}")
     else:
         raise RuntimeError("Instagram: video tayyor bo'lishi juda uzoq davom etdi")
-    res = await _req("POST", f"{config.IG_USER_ID}/media_publish", params={"creation_id": cid})
+    res = await req("POST", f"{config.IG_USER_ID}/media_publish", params={"creation_id": cid})
     return res["id"]
