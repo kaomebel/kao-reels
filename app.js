@@ -1463,6 +1463,9 @@ function productForm(p = {}, readonly = false) {
       <div class="field full feat-wrap" id="featBlock">${featureBlock(p.category, p.type, p)}</div>
       ${p.id ? '' : `<div class="field full"><span class="field-label">Boshlang'ich qoldiq — har bir omborda nechta bor</span>
         <div class="wh-qty">${db.warehouses.map((w) => `<label>${esc(w.name)}<input type="number" min="0" ${multiUnit() ? 'step="any" inputmode="decimal"' : 'step="1" inputmode="numeric"'} name="initQty_${esc(w.id)}" value="0"></label>`).join('')}</div></div>`}
+      ${p.id && !readonly && canAdjustStock() ? `<div class="field full stock-edit"><span class="field-label">${icon('warehouse')} Ombordagi qoldiq — to'g'rilash</span>
+        <div class="wh-qty">${db.warehouses.map((w) => { const q = qtyIn(ctx.stock, p.id, w.id); return `<label>${esc(w.name)}<input type="number" min="0" ${isFrac(p) || multiUnit() ? 'step="any" inputmode="decimal"' : 'step="1" inputmode="numeric"'} name="stockQty_${esc(w.id)}" value="${q}" data-was="${q}"></label>`; }).join('')}</div>
+        <div class="muted small">Sonni o'zgartirsangiz, farqi o'zi hujjat bo'lib yoziladi: ko'paysa — kirim, kamaysa — hisobdan chiqarish («Harakatlar tarixi»da ko'rinadi).</div></div>` : ''}
       ${isAdmin() ? field('Minimal qoldiq', 'minQty', p.minQty ?? 1, 'type="number" inputmode="numeric" min="0"') : ''}
       <div class="field full price-block">
         <span class="field-label">Narxlar valyutasi</span>
@@ -2635,9 +2638,31 @@ function editProduct(id) {
     onSubmit: (d) => withPhotos(async (photos) => {
       readProduct(d, p);
       p.photos = photos;
+      await adjustStockFromCard(p, d);
       await save();
     }),
   });
+}
+
+// Kartochkada qoldiq o'zgartirilsa — farqi kirim yoki hisobdan chiqarish hujjati bo'lib yoziladi (tarix saqlanadi)
+const canAdjustStock = () => isAdmin() || can('stockOps');
+async function adjustStockFromCard(p, d) {
+  if (!canAdjustStock()) return;
+  const stock = computeStock();
+  const cost = Math.round(ctx.cost?.[p.id] || toUZS(p.buyPrice || 0, p.priceCurrency) || 0);
+  for (const w of db.warehouses) {
+    const raw = d[`stockQty_${w.id}`];
+    if (raw === undefined || String(raw).trim() === '') continue;
+    const want = Math.max(0, isFrac(p) ? round3(num(raw)) : Math.round(num(raw)));
+    const diff = round3(want - qtyIn(stock, p.id, w.id));
+    if (Math.abs(diff) < 0.0005) continue;
+    const type = diff > 0 ? 'enter' : 'writeoff';
+    db.docs.push({
+      id: uid(), type, no: await nextNo(type), date: today(), created: new Date().toISOString(), warehouseId: w.id, userId: me.id,
+      items: [{ productId: p.id, qty: Math.abs(diff), price: cost }],
+      note: `Qoldiq tuzatildi (mahsulot kartochkasida): ${fmtQ(want - diff)} → ${fmtQ(want)}`,
+    });
+  }
 }
 
 function deleteProduct(id) {
