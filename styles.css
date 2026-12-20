@@ -1720,3 +1720,7 @@ input.pw-plain { font-family: ui-monospace, Menlo, Consolas, monospace; letter-s
 .ret-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ret-qty { width: 90px; flex: none; text-align: center; }
 .base-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--accent-soft); }
+
+/* Mahsulot tanlash ro'yxati: yopish tugmasi tepada turadi */
+.pick-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; background: var(--card); border-bottom: 1px solid var(--border); }
+.pick-x { width: 36px; height: 32px; padding: 0; justify-content: center; border: none; background: transparent; font-size: 18px; color: var(--muted); box-shadow: none; }

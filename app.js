@@ -923,7 +923,7 @@ const isNumberField = (el) => el?.tagName === 'INPUT' && (el.type === 'number' |
     tStart.moved = true;
     const a = document.activeElement;
     if (!isTypingField(a) || !isTouch()) return;
-    if (tStart.el === a || tStart.el.closest?.('.pick-panel, .party-suggest, .ss-list, .ie-stage, .lb-stage, #ldWrap')) return;
+    if (tStart.el === a || tStart.el.closest?.('.party-suggest, .ss-list, .ie-stage, .lb-stage, #ldWrap')) return;
     hold = null;
     a.blur();
   }, { passive: true, capture: true });
@@ -3565,11 +3565,13 @@ function pickerPanel() {
     panel.id = 'pickPanel';
     panel.className = 'pick-panel';
     panel.hidden = true;
-    panel.addEventListener('mousedown', (e) => e.preventDefault()); // katak fokusini yo'qotmasin
+    // Kompyuterda: katak fokusini yo'qotmasin. Telefonda: ro'yxatga bosilsa klaviatura yopiladi, ro'yxat qoladi
+    panel.addEventListener('mousedown', (e) => { if (!isTouch()) e.preventDefault(); });
     panel.addEventListener('click', (e) => {
       const el = e.target.closest('[data-pick]');
       if (!el) return;
       const { pick, value } = el.dataset;
+      if (pick === 'close') { closePicker(); return; }
       if (pick === 'cat') { picker.cat = value; picker.type = null; }
       else if (pick === 'type') picker.type = value;
       else if (pick === 'back') { if (picker.type !== null) picker.type = null; else picker.cat = null; }
@@ -3582,7 +3584,7 @@ function pickerPanel() {
       }
       picker.input.value = '';
       renderPicker();
-      picker.input.focus();
+      if (!isTouch()) picker.input.focus();
     });
   }
   return panel;
@@ -3657,12 +3659,13 @@ function renderPicker() {
       }
     }
   }
-  panel.innerHTML = html;
+  panel.innerHTML = `<div class="pick-top"><span class="muted small">${q.trim() && q !== productLabel(chosen) ? 'Qidiruv natijasi' : 'Mahsulotni tanlang'}</span><button type="button" class="pick-x" data-pick="close" aria-label="Ro'yxatni yopish">✕</button></div>` + html;
   hydratePhotos(panel);
   // Ro'yxat maydonning o'zi ostida ochiladi (ekran tepasida emas)
   const anchor = picker.input.closest('.it-sw') || picker.input;
   if (panel.previousElementSibling !== anchor) anchor.after(panel);
   panel.hidden = false;
+  fitPicker();
 }
 
 // Tanlangan mahsulot rasmi — qatorda qidiruv maydoni chetida (bosilsa katta ochiladi)
@@ -3886,19 +3889,41 @@ function bindVoice(newRow) {
 function closePicker() {
   const panel = $('#pickPanel');
   if (panel) panel.hidden = true;
+  // Tanlanmagan qidiruv matni qolsa — avvalgi tanlov nomi qaytadi
+  const inp = picker.input;
+  if (inp?.isConnected && document.activeElement !== inp) {
+    const p = product(inp.closest('.it-pick')?.querySelector('.it-product')?.value);
+    inp.value = productLabel(p);
+  }
 }
+// Ro'yxat ekranning ko'rinib turgan qismiga sig'sin: pastki tugmalar va klaviatura ostida qolmasin
+function fitPicker() {
+  const panel = $('#pickPanel');
+  if (!panel || panel.hidden) return;
+  const box = panel.closest('#modalBody, #subBody');
+  const vvb = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight;
+  const bottom = Math.min(box ? box.getBoundingClientRect().bottom : vvb, vvb);
+  const avail = Math.floor(bottom - panel.getBoundingClientRect().top - 10);
+  panel.style.maxHeight = Math.max(170, Math.min(avail, Math.round(window.innerHeight * 0.75))) + 'px';
+  // Juda kam joy qolsa — oynani surib, ro'yxatni ko'rinadigan qilamiz
+  if (avail < 170 && box) box.scrollTop += 170 - avail + 10;
+}
+window.visualViewport?.addEventListener('resize', () => setTimeout(fitPicker, 60));
 
 document.addEventListener('focusin', (e) => {
   if (!e.target.classList?.contains('it-search')) return;
+  const reopen = picker.input === e.target && !$('#pickPanel')?.hidden;
   picker.input = e.target;
-  picker.cat = null;
-  picker.type = null;
-  const p = product(e.target.closest('.it-pick').querySelector('.it-product').value);
-  if (p) { picker.cat = p.category || ''; picker.type = p.type || null; }
-  e.target.select();
+  if (!reopen) {
+    picker.cat = null;
+    picker.type = null;
+    const p = product(e.target.closest('.it-pick').querySelector('.it-product').value);
+    if (p) { picker.cat = p.category || ''; picker.type = p.type || null; }
+    e.target.select();
+  }
   renderPicker();
   // Telefonda: maydon tepaga chiqsin — ostidagi ro'yxat klaviatura ustida ko'rinsin
-  if (window.innerWidth <= 700) setTimeout(() => picker.input?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250);
+  if (window.innerWidth <= 700) setTimeout(() => { picker.input?.scrollIntoView({ block: 'start', behavior: 'smooth' }); [350, 700].forEach((t) => setTimeout(fitPicker, t)); }, 250);
 });
 document.addEventListener('input', (e) => {
   if (e.target.classList?.contains('it-search')) renderPicker();
@@ -3916,13 +3941,11 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('focusout', (e) => {
   if (!e.target.classList?.contains('it-search')) return;
   setTimeout(() => {
-    if (document.activeElement !== e.target) {
-      // Boshqa mahsulot maydoniga o'tilgan bo'lsa, uning ro'yxati ochiq qolsin
-      if (!document.activeElement?.classList?.contains('it-search')) closePicker();
-      // Tanlanmagan matn qolsa — avvalgi tanlovni qaytaramiz
-      const p = product(e.target.closest('.it-pick').querySelector('.it-product').value);
-      e.target.value = productLabel(p);
-    }
+    const a = document.activeElement;
+    if (a === e.target || a?.classList?.contains('it-search')) return; // o'sha yoki boshqa mahsulot maydoni
+    // Boshqa yozish maydoniga (soni, narx…) o'tildi — ro'yxat yopiladi.
+    // Shunchaki boshqa joyga bosildi (klaviatura yopildi) — ro'yxat ochiq qoladi
+    if (isTypingField(a) || !isTouch()) closePicker();
   }, 150);
 });
 $('#modal').addEventListener('close', () => { closePicker(); docFormCtx = null; });
