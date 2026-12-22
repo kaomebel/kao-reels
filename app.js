@@ -425,6 +425,8 @@ const PERMS = {
   money: ['Pul', "Kassa, xarajatlar, barcha kirim-chiqim to'lovlari va qarzlar"],
   expenses: ['Xarajatlar', "Xarajat kiritish (oylik, ijara, yoqilg'i, obed, yo'lkira...) va xarajatlar ro'yxati"],
   reports: ['Hisobotlar', 'Foyda va zarar, savdo tahlili'],
+  moneyIn: ['«＋ Kirim» tugmasi', "Bosh sahifadagi «＋ Kirim» tugmasi (ichida faqat ruxsati bor amallar chiqadi: sotuv, mijozdan to'lov, tovar kirimi…)"],
+  moneyOut: ['«− Chiqim» tugmasi', "Bosh sahifadagi «− Chiqim» tugmasi (ichida faqat ruxsati bor amallar chiqadi: xarajat, qaytarish, hisobdan chiqarish…)"],
 };
 const can = (perm) => isAdmin() || permsOf(me).includes(perm);
 // Yangi mahsulot qo'shish: «Mahsulotlar» yoki «Kirim qilish» ruxsati bilan (o'zgartirish — faqat «Mahsulotlar»)
@@ -6762,10 +6764,16 @@ function collectCash(userId) {
 
 // Asosiy oynadagi «+ Kirim» va «− Chiqim»: hamma kirim va chiqim turlari bitta joyda
 function openMoneyMenu(dir) {
-  const tile = (act, label, emoji, extra = '') => `<button type="button" class="exp-tile" data-mm="${act}" ${extra}><span class="exp-emoji">${emoji}</span><span>${label}</span></button>`;
+  if (!can(dir === 'in' ? 'moneyIn' : 'moneyOut')) return;
+  // Har bir amal — o'z ruxsati bilan (xodimga ruxsati yo'q amal ko'rinmaydi)
+  const MM_PERM = {
+    collect: isAdmin(), sale: canUseDoc('sale'), payIn: can('sale') || can('money'), invest: can('money'), enter: canUseDoc('enter'), receipt: canUseDoc('receipt'), otherIn: can('money'),
+    refund: can('money'), nasiya: can('money'), exp: can('expenses') || can('money'), payOut: can('money'), salesReturn: canUseDoc('salesReturn'), writeoff: canUseDoc('writeoff'), otherOut: can('money'),
+  };
+  const tile = (act, label, emoji, extra = '') => (MM_PERM[act] ? `<button type="button" class="exp-tile" data-mm="${act}" ${extra}><span class="exp-emoji">${emoji}</span><span>${label}</span></button>` : '');
   let body;
   if (dir === 'in') {
-    const staff = cashStaff();
+    const staff = isAdmin() ? cashStaff() : [];
     body = (staff.length ? `<p class="muted small">Xodimlardan kassa qabul qilish:</p><div class="exp-quick">${staff.map(({ u, total }) => tile('collect', `${esc(u.name)}<br><b>${money(total)}</b>${staffBelowMin(u.id).length ? '<br><span class="bm-flag">⚠️ arzon sotuv</span>' : ''}`, staffBelowMin(u.id).length ? '⚠️' : '👤', `data-id="${u.id}"`)).join('')}</div>` : '')
       + `<p class="muted small">Boshqa kirimlar:</p><div class="exp-quick">
         ${tile('sale', 'Sotuv', '🛒')}${tile('payIn', "Mijozdan to'lov", '💵')}${tile('invest', 'Investitsiya', '📈')}
@@ -6776,10 +6784,13 @@ function openMoneyMenu(dir) {
     body = (cc.length ? `<p class="muted small">Mijozlarga qaytarish (haqdorlik) — jami ${money(cc.reduce((s, x) => s + x.amount, 0))}:</p>
         <div class="exp-quick">${cc.map(({ c, amount }) => tile('refund', `${esc(c.name)}<br><b>${money(amount)}</b>`, '↩️', `data-id="${c.id}"`)).join('')}</div>` : '') + (nas.length ? `<p class="muted small">Nasiyalarga (ta'minotchilarga qarz) — jami ${money(nas.reduce((s, x) => s + x.owe, 0))}:</p>
         <div class="exp-quick">${nas.map(({ c, owe, due }) => tile('nasiya', `${esc(c.name)}<br><b>${money(owe)}</b><br>${dueText(due)}`, '🧾', `data-id="${c.id}"`)).join('')}</div>` : '')
-      + `<p class="muted small">Xarajat:</p><div class="exp-quick">${expenseCatsList().map((c) => tile('exp', `${esc(c.name)}${hasSubs(c) ? ' ›' : ''}`, c.emoji || '📦', `data-cat="${esc(c.name)}"`)).join('')}</div>
+      + (MM_PERM.exp ? `<p class="muted small">Xarajat:</p><div class="exp-quick">${expenseCatsList().map((c) => tile('exp', `${esc(c.name)}${hasSubs(c) ? ' ›' : ''}`, c.emoji || '📦', `data-cat="${esc(c.name)}"`)).join('')}</div>` : '') + `
       <p class="muted small">Boshqa chiqimlar:</p><div class="exp-quick">
         ${tile('payOut', "Ta'minotchiga to'lov", '🏭')}${tile('salesReturn', 'Mijozga qaytarish', '↩️')}${tile('writeoff', 'Hisobdan chiqarish (tovar)', '📉')}${tile('otherOut', 'Boshqa chiqim', '➖')}</div>`;
   }
+  // Bo'sh sarlavhalarni olib tashlash (ruxsati yo'q guruh)
+  body = body.replace(/<p class="muted small">[^<]*<\/p>\s*<div class="exp-quick">\s*<\/div>/g, '');
+  if (!/data-mm=/.test(body)) body = `<p class="muted">Sizga bu yerdagi amallarga ruxsat berilmagan. Administratorga murojaat qiling.</p>`;
   openModal({
     title: dir === 'in' ? '➕ Kirim' : '➖ Chiqim',
     body: `<div class="money-menu">${body}</div>`,
@@ -6787,6 +6798,7 @@ function openMoneyMenu(dir) {
       const b = e.target.closest('[data-mm]');
       if (!b) return;
       const a = b.dataset.mm;
+      if (!MM_PERM[a]) return;
       if (a === 'collect') return collectCash(b.dataset.id);
       if (a === 'nasiya') return payNasiya(b.dataset.id);
       if (a === 'refund') return refundCredit(b.dataset.id);
@@ -6879,7 +6891,10 @@ function viewDashboard() {
   const backupWarn = isAdmin() && age > 2
     ? `<div class="card warn-card backup-warn">${icon('alert')}<span>${age === Infinity ? "Hali birorta ham zaxira nusxa olinmagan." : `Oxirgi zaxira nusxa ${Math.floor(age)} kun oldin olingan.`} Ma'lumot yo'qolmasligi uchun zaxira oling${db.telegram.backupChatId ? '' : ' yoki har kungi avtomatik zaxirani yoqing'}.</span>
         <button class="small primary" data-act="backup">${icon('download')}Zaxira olish</button><a href="#settings/backup">Sozlash</a></div>` : '';
-  const moneyBtns = isAdmin() ? `<div class="money-btns"><button class="mb-in" data-act="moneyMenu" data-dir="in"><span>＋</span>Kirim</button><button class="mb-out" data-act="moneyMenu" data-dir="out"><span>−</span>Chiqim</button></div>` : '';
+  // «＋ Kirim» / «− Chiqim»: administrator — doim; xodim — Sozlamalar → Foydalanuvchilar dagi ruxsat bilan
+  const mbIn = can('moneyIn') ? '<button class="mb-in" data-act="moneyMenu" data-dir="in"><span>＋</span>Kirim</button>' : '';
+  const mbOut = can('moneyOut') ? '<button class="mb-out" data-act="moneyMenu" data-dir="out"><span>−</span>Chiqim</button>' : '';
+  const moneyBtns = mbIn || mbOut ? `<div class="money-btns ${mbIn && mbOut ? '' : 'one'}">${mbIn}${mbOut}</div>` : '';
   return moneyBtns + installCard + backupWarn + usageWarn + staffCashCard() + salaryDashCard() + supplierDebtsCard() + customerCreditsCard() + myCashCard() + labelsDueCard() + handoverCard() + openSalesCard() + `<div class="stats">${cards.map(([l, v, h, cls]) => `<div class="stat">
       <div class="stat-ic ${cls || ''}">${icon(cardIcon[l] || 'chart')}</div>
       <div class="label">${l}</div><div class="value ${cls || ''}">${v}</div><div class="muted small">${h}</div></div>`).join('')}</div>
