@@ -1,0 +1,1 @@
+window.BT_VERSION = "2026.12.22-1334-02fdd84";
