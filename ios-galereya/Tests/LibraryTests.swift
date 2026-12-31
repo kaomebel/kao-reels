@@ -6,6 +6,8 @@ import XCTest
 final class LibraryTests: XCTestCase {
     /// Runs against the simulator's real photo library.
     func testMovingHidesFromMainAndReturningRestores() async throws {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized else { return XCTFail("photo access is \(status.rawValue), not granted") }
         let lib = Library()
         await lib.start()
         XCTAssertEqual(lib.status, .authorized)

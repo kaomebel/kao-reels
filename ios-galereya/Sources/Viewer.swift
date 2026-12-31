@@ -222,7 +222,7 @@ final class PageController: UIViewController, UIScrollViewDelegate {
     private func play() {
         let o = PHVideoRequestOptions()
         o.isNetworkAccessAllowed = true
-        PHImageManager.default().requestPlayerItem(forVideo: asset, options: o) { [weak self] item, _ in
+        PHImageManager.default().requestPlayerItem(forVideo: asset, options: o) { @Sendable [weak self] item, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard let item else {

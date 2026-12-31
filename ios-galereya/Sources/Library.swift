@@ -33,7 +33,7 @@ struct Snapshot {
 final class Library: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
     nonisolated static let rootTitle = "Galereya"
 
-    static let starter: [(String, [String])] = [
+    nonisolated static let starter: [(String, [String])] = [
         ("Oila", ["Qarindoshlar", "Do'stlar", "Mening rasmlarim", "Mening videolarim"]),
         ("Mebel", ["Kompyuter stollari", "Ofis stollari", "Yotoqxona mebellari", "Divanlar", "Ofis kreslolari"]),
         ("Joylar", ["Chet el", "O'zbekiston", "Shahrim"]),
@@ -126,8 +126,9 @@ final class Library: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
 
     // MARK: Changing
 
+    /// PhotoKit runs `block` on its own queue, so it must not inherit the main actor.
     @discardableResult
-    private func change(_ block: @escaping () -> Void) async -> Bool {
+    private func change(_ block: @escaping @Sendable () -> Void) async -> Bool {
         do {
             try await PHPhotoLibrary.shared().performChanges(block)
             await reload()
