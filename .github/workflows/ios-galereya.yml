@@ -56,31 +56,30 @@ jobs:
           xcrun simctl boot "$ID"
           xcodebuild -project Galereya.xcodeproj -scheme Galereya -destination "id=$ID" -derivedDataPath build/sim build-for-testing | grep --line-buffered -E 'error|BUILD'
           xcrun simctl bootstatus "$ID" -b | tail -1
-      - name: Add media and grant access
+      - name: Add media
         timeout-minutes: 4
         run: |
           xcrun simctl install "$SIM" build/sim/Build/Products/Debug-iphonesimulator/Galereya.app
-          xcrun simctl privacy "$SIM" grant photos uz.kao.galereya
           xcrun simctl addmedia "$SIM" ../chizmalar/*.png ../output/*.jpg ../output/reels/stol-3-premium.mp4 ../output/reels/stul-2-tomchi.mp4
+          for i in 1 2 3 4; do sips -r $((i*90)) ../output/ata-divan-studio.jpg --out /tmp/m$i.jpg >/dev/null; done
+          xcrun simctl addmedia "$SIM" /tmp/m?.jpg
       - name: Test
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           set -o pipefail
-          xcodebuild -project Galereya.xcodeproj -scheme Galereya -destination "id=$SIM" -derivedDataPath build/sim \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
-            test-without-building 2>&1 | grep --line-buffered -vE '^ *(export|cd|builtin)'
+          run() { xcodebuild -project Galereya.xcodeproj -scheme Galereya -destination "id=$SIM" -derivedDataPath build/sim \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            -only-testing:$1 test-without-building 2>&1 | grep --line-buffered -vE '^ *(export|cd|builtin)'; }
+          # In order: the interface test answers the photo access prompt the library test needs.
+          r=0; run GalereyaUITests || r=1; run GalereyaTests || r=1; exit $r
       - name: Screenshots
         if: success() || failure()
         timeout-minutes: 3
         run: |
-          mkdir -p build/shots
-          xcrun simctl io "$SIM" screenshot build/shots/after-test.png
-          for t in 0 1; do
-            xcrun simctl launch --terminate-running-process "$SIM" uz.kao.galereya -tab $t
-            sleep 8; xcrun simctl io "$SIM" screenshot build/shots/tab$t.png
-          done
+          mkdir -p build/shots; mv /tmp/galereya-*.png build/shots/ || true
+          xcrun simctl io "$SIM" screenshot build/shots/oxiri.png
           for f in build/shots/*.png; do
-            sips -Z 700 -s format jpeg -s formatOptions 50 "$f" --out /tmp/s.jpg >/dev/null
+            sips -Z 900 -s format jpeg -s formatOptions 50 "$f" --out /tmp/s.jpg >/dev/null
             echo "SHOT $(basename "$f" .png) $(base64 -i /tmp/s.jpg | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4

@@ -12,7 +12,7 @@ final class LibraryTests: XCTestCase {
         await lib.start()
         XCTAssertEqual(lib.status, .authorized)
         let before = lib.snapshot.unsorted.count
-        XCTAssertGreaterThanOrEqual(before, 3)
+        XCTAssertGreaterThanOrEqual(before, 2)
 
         if lib.snapshot.nodes.isEmpty { await lib.createStarter() }
         XCTAssertNil(lib.error)
@@ -21,6 +21,8 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(mebel.children.count, 5)
         let desks = mebel.children[0], sofas = mebel.children[3]
 
+        // The UI test may already have filed something here.
+        let had = lib.node(desks.id)?.count ?? 0
         let items = Array(lib.snapshot.unsorted.prefix(2))
         let ids = Set(items.map(\.localIdentifier))
         func onMain() -> Int { lib.snapshot.unsorted.filter { ids.contains($0.localIdentifier) }.count }
@@ -29,10 +31,10 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(moved)
         XCTAssertEqual(onMain(), 0)
         XCTAssertEqual(lib.snapshot.unsorted.count, before - 2)
-        XCTAssertEqual(lib.node(desks.id)?.count, 2)
+        XCTAssertEqual(lib.node(desks.id)?.count, had + 2)
 
         await lib.move(items, to: sofas)
-        XCTAssertEqual(lib.node(desks.id)?.count, 0, "a move leaves the old album")
+        XCTAssertEqual(lib.node(desks.id)?.count, had, "a move leaves the old album")
         XCTAssertEqual(lib.node(sofas.id)?.count, 2)
         XCTAssertEqual(onMain(), 0)
 

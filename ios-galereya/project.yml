@@ -37,7 +37,15 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: "YES"
     dependencies: [{target: Galereya}]
+  GalereyaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+    dependencies: [{target: Galereya}]
 schemes:
   Galereya:
-    build: {targets: {Galereya: all, GalereyaTests: [test]}}
-    test: {targets: [GalereyaTests]}
+    build: {targets: {Galereya: all, GalereyaTests: [test], GalereyaUITests: [test]}}
+    test: {targets: [GalereyaUITests, GalereyaTests]}
