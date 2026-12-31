@@ -1,0 +1,43 @@
+name: Galereya
+options:
+  bundleIdPrefix: uz.kao
+  deploymentTarget: {iOS: "16.0"}
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Galereya:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uz.kao.galereya
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Galereya
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: uz
+        NSPhotoLibraryUsageDescription: "Rasm va videolaringizni ko'rsatish va albomlarga ajratish uchun kerak. Hech narsa internetga yuborilmaydi."
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  GalereyaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+    dependencies: [{target: Galereya}]
+schemes:
+  Galereya:
+    build: {targets: {Galereya: all, GalereyaTests: [test]}}
+    test: {targets: [GalereyaTests]}

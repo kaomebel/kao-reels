@@ -1,0 +1,48 @@
+name: iOS Galereya
+on:
+  push:
+    paths: ["ios-galereya/**", ".github/workflows/ios-galereya.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults: {run: {working-directory: ios-galereya}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build IPA (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Galereya.xcodeproj -scheme Galereya -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build | grep -E 'error|warning: unre|BUILD' 
+          mkdir -p build/out/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Galereya.app build/out/Payload/
+          cd build/out && zip -qry Galereya.ipa Payload && rm -rf Payload && ls -la
+      - uses: actions/upload-artifact@v4
+        with: {name: Galereya-ipa, path: ios-galereya/build/out/Galereya.ipa}
+      - name: Test in simulator
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b >/dev/null
+          xcrun simctl addmedia "$ID" ../chizmalar/*.png ../output/*.jpg ../output/reels/stol-3-premium.mp4 ../output/reels/stul-2-tomchi.mp4
+          xcodebuild -project Galereya.xcodeproj -scheme Galereya -destination "id=$ID" -derivedDataPath build/sim build-for-testing | grep -E 'error|BUILD'
+          xcrun simctl install "$ID" build/sim/Build/Products/Debug-iphonesimulator/Galereya.app
+          xcrun simctl privacy "$ID" grant photos uz.kao.galereya
+          xcodebuild -project Galereya.xcodeproj -scheme Galereya -destination "id=$ID" -derivedDataPath build/sim \
+            -parallel-testing-enabled NO test-without-building | grep -E 'error|Test Case|TEST|Executed'
+      - name: Screenshots
+        if: success() || failure()
+        run: |
+          mkdir -p build/shots
+          for t in 0 1; do
+            xcrun simctl launch --terminate-running-process "$SIM" uz.kao.galereya -tab $t
+            sleep 12; xcrun simctl io "$SIM" screenshot build/shots/tab$t.png
+          done
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with: {name: screenshots, path: ios-galereya/build/shots}
