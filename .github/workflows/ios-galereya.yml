@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency: {group: ios-galereya-${{ github.ref }}, cancel-in-progress: true}
 jobs:
   build:
     runs-on: macos-15
@@ -12,7 +13,12 @@ jobs:
     defaults: {run: {working-directory: ios-galereya}}
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ios-galereya/
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
       - name: Build IPA (unsigned)
         run: |
           set -o pipefail
@@ -23,6 +29,22 @@ jobs:
           cd build/out && zip -qry Galereya.ipa Payload && rm -rf Payload && ls -la
       - uses: actions/upload-artifact@v4
         with: {name: Galereya-ipa, path: ios-galereya/build/out/Galereya.ipa}
+  test:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults: {run: {working-directory: ios-galereya}}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ios-galereya/
+            /chizmalar/*.png
+            /output/*.jpg
+            /output/reels/stol-3-premium.mp4
+            /output/reels/stul-2-tomchi.mp4
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
       - name: Test in simulator
         run: |
           set -o pipefail
